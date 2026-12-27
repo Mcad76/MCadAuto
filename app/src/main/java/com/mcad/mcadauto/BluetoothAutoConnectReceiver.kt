@@ -1,0 +1,47 @@
+package com.mcad.mcadauto
+
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+
+/**
+ * Detecta conexión/desconexión Bluetooth y lanza ZLink (o la app configurada)
+ * cuando se conecta el dispositivo del coche.
+ */
+class BluetoothAutoConnectReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+        val name = runCatching { device?.name ?: "" }.getOrDefault("")
+        val addr = runCatching { device?.address ?: "" }.getOrDefault("")
+        val prefs = context.getSharedPreferences(LauncherThemes.PREFS, Context.MODE_PRIVATE)
+
+        when (action) {
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                Log.i("MCadAuto", "BT conectado: $name $addr")
+                prefs.edit().putString("last_bt_name", name).putString("last_bt_addr", addr)
+                    .putLong("last_bt_connected_at", System.currentTimeMillis()).apply()
+                if (!ZLinkHelper.shouldTriggerFor(context, device)) return
+                val pkg = ZLinkHelper.resolveTargetPackage(context) ?: return
+                // Avoid relaunch loop if already foreground-ish; just attempt launch.
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(launch) }
+                    .onSuccess { Log.i("MCadAuto", "ZLink auto-lanzado: $pkg") }
+                    .onFailure { Log.w("MCadAuto", "No se pudo lanzar $pkg", it) }
+            }
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                Log.i("MCadAuto", "BT desconectado: $name $addr")
+                prefs.edit().putLong("last_bt_disconnected_at", System.currentTimeMillis()).apply()
+            }
+        }
+    }
+}
