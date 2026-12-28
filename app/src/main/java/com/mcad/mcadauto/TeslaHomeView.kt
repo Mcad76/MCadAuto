@@ -8,8 +8,7 @@ import android.graphics.Path
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.view.ViewGroup.MATCH_PARENT
-import android.view.ViewGroup.WRAP_CONTENT
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -69,7 +68,7 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
 
     private fun buildUi() {
         val root = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        addView(root, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(root, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         // Barra superior minimalista
         val top = LinearLayout(context).apply {
@@ -79,12 +78,12 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         }
         val clock = label("", 10f, textMuted)
         clock.id = View.generateViewId()
-        top.addView(clock, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        top.addView(clock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         statusText = label("MCadAuto · ${host.theme.name}", 10f, textMain, true)
         top.addView(statusText)
         batteryText = label("", 10f, textMuted)
-        top.addView(batteryText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { gravity = Gravity.END })
-        root.addView(top, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        top.addView(batteryText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { gravity = Gravity.END })
+        root.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Área principal: izquierda vehículo, derecha mapa
         val main = LinearLayout(context).apply {
@@ -94,11 +93,11 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         }
         val left = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         speedText = label("--", 52f, textMain, true)
-        left.addView(speedText, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        left.addView(speedText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = host.dp(12); topMargin = host.dp(6)
         })
         val units = label("km/h", 12f, textMuted)
-        left.addView(units, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = host.dp(14) })
+        left.addView(units, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = host.dp(14) })
 
         val gears = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -112,13 +111,13 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
                 setOnClickListener { host.setStatus("Marcha seleccionada: $g") }
             }
             gearList.add(tv)
-            gears.addView(tv, LinearLayout.LayoutParams(host.dp(34), WRAP_CONTENT).apply { marginEnd = host.dp(4) })
+            gears.addView(tv, LinearLayout.LayoutParams(host.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = host.dp(4) })
         }
         gearViews = gearList
         left.addView(gears)
 
         // Espacio para la silueta del coche dibujada en onDraw
-        left.addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        left.addView(View(context), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val stats = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -133,16 +132,16 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         statB.addView(label("Consumo", 8f, textMuted))
         consumptionText = label("—", 14f, textMain, true)
         statB.addView(consumptionText)
-        stats.addView(statA, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        stats.addView(statB, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        stats.addView(statA, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        stats.addView(statB, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         left.addView(stats)
 
         val leftActions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         leftActions.addView(button("◈", "Coche") { host.openVehicle() }, LinearLayout.LayoutParams(0, host.dp(48), 1f).apply { marginEnd = host.dp(4) })
         leftActions.addView(button("❄", "Clima") { host.openWeatherSettings() }, LinearLayout.LayoutParams(0, host.dp(48), 1f))
-        left.addView(leftActions, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = host.dp(4) })
+        left.addView(leftActions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = host.dp(4) })
 
-        main.addView(left, LinearLayout.LayoutParams(0, MATCH_PARENT, 32f).apply { marginEnd = host.dp(6) })
+        main.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 32f).apply { marginEnd = host.dp(6) })
 
         // Derecha: panel del mapa con instrucción flotante
         val right = FrameLayout(context)
@@ -152,12 +151,12 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
             setPadding(host.dp(10), host.dp(6), host.dp(10), host.dp(6))
             background = roundedDrawable(Color.argb(230, 32, 32, 35), host.dpF(10f))
         }
-        navCard.addView(label("↰", 22f, Color.rgb(72, 140, 220), true), LinearLayout.LayoutParams(host.dp(34), WRAP_CONTENT))
+        navCard.addView(label("↰", 22f, Color.rgb(72, 140, 220), true), LinearLayout.LayoutParams(host.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
         val navTexts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         navTexts.addView(label("Navegación", 14f, textMain, true))
         navTexts.addView(label("Toca MAPS / WAZE o Mapa offline", 8f, textMuted))
         navCard.addView(navTexts)
-        right.addView(navCard, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        right.addView(navCard, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = host.dp(10); topMargin = host.dp(10)
         })
 
@@ -169,11 +168,11 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         mapButtons.addView(button("➤", "Maps") { host.openMaps() }, LinearLayout.LayoutParams(host.dp(62), host.dp(46)).apply { marginEnd = host.dp(4) })
         mapButtons.addView(button("◉", "Waze") { host.openWaze() }, LinearLayout.LayoutParams(host.dp(62), host.dp(46)).apply { marginEnd = host.dp(4) })
         mapButtons.addView(button("▤", "Offline") { host.openPage(1) }, LinearLayout.LayoutParams(host.dp(66), host.dp(46)))
-        right.addView(mapButtons, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        right.addView(mapButtons, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.END
         })
-        main.addView(right, LinearLayout.LayoutParams(0, MATCH_PARENT, 68f))
-        root.addView(main, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        main.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 68f))
+        root.addView(main, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Dock inferior persistente estilo Tesla
         val dock = LinearLayout(context).apply {
@@ -201,11 +200,11 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
             }
             dock.addView(b, LinearLayout.LayoutParams(0, host.dp(54), 1f).apply { marginEnd = host.dp(3) })
         }
-        root.addView(dock, LinearLayout.LayoutParams(MATCH_PARENT, host.dp(66)))
+        root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, host.dp(66)))
 
         // Estado multimedia (línea fina sobre el dock)
         mediaText = label("", 9f, textMuted)
-        addView(mediaText, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+        addView(mediaText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.START
             leftMargin = host.dp(10); bottomMargin = host.dp(70)
         })
