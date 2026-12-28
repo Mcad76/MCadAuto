@@ -8,6 +8,8 @@ import android.graphics.Path
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.view.ViewGroup.MATCH_PARENT
+import android.view.ViewGroup.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
