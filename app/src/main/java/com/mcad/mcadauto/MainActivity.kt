@@ -2,6 +2,7 @@ package com.mcad.mcadauto
 
 import android.Manifest
 import android.app.Activity
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
@@ -2008,9 +2009,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("Cancelar", null).show()
     }
 
+    @SuppressLint("MissingPermission")
     private fun connectObd2(device: BluetoothDevice) {
         obd2Client?.disconnect()
-        setStatus("Conectando con ${device.name ?: device.address}…")
+        val label = runCatching { device.name ?: device.address }.getOrDefault("adaptador OBD2")
+        setStatus("Conectando con $label…")
         val client = Obd2Client(
             profile = CanBusProfiles.load(this),
             onStatus = { message ->
