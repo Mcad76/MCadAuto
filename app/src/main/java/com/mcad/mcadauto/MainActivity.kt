@@ -653,6 +653,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun statusOrToast(text: String) {
+        if (voiceOverlayActive) { setStatus(text); return }
         statusText = text
         val view = statusView
         if (view != null) view.text = text else Toast.makeText(this, text, Toast.LENGTH_LONG).show()

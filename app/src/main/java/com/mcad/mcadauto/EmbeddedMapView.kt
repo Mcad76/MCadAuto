@@ -25,6 +25,7 @@ class EmbeddedMapView(context: Context, private val host: MainActivity) : FrameL
     init {
         setBackgroundColor(Color.rgb(32, 46, 42))
         runCatching {
+            Configuration.getInstance().load(context, context.getSharedPreferences("mcadauto_osmdroid", Context.MODE_PRIVATE))
             Configuration.getInstance().userAgentValue = context.packageName
             val view = MapView(context).apply {
                 setMultiTouchControls(false)
@@ -51,6 +52,7 @@ class EmbeddedMapView(context: Context, private val host: MainActivity) : FrameL
             }
             view.overlayManager.add(marker)
             addView(view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            view.onResume()
             map = view
             available = true
         }.onFailure { error ->
@@ -76,7 +78,7 @@ class EmbeddedMapView(context: Context, private val host: MainActivity) : FrameL
     }
 
     fun destroy() {
-        runCatching { map?.onDetach() }
+        runCatching { map?.onPause(); map?.onDetach() }
         map = null
     }
 }
