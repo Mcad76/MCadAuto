@@ -395,66 +395,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(theme.bg)
         }
 
-        // Cabecera
+        // Cabecera (compacta en radios 10" 1200x600 / pantallas bajas)
+        val compact = resources.configuration.screenHeightDp <= 520 || (resources.configuration.screenWidthDp.toFloat() / resources.configuration.screenHeightDp.coerceAtLeast(1) >= 1.8f)
+        val headerPadV = if (compact) dp(2) else dp(6)
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(6), dp(14), dp(4))
-        }
-        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), headerPadV, dp(10), headerPadV)
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         brand.addView(TextView(this).apply {
             text = "◈"
-            setTextSizePx(dpF(20f))
+            setTextSizePx(dpF(if (compact) 16f else 20f))
             setTextColor(theme.accent)
-            setPadding(0, 0, dp(8), 0)
+            setPadding(0, 0, dp(6), 0)
         })
         val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brandText.addView(TextView(this).apply {
             text = "MCADAUTO"
-            setTextSizePx(dpF(16f))
+            setTextSizePx(dpF(if (compact) 13f else 16f))
             letterSpacing = 0.14f
             setTextColor(theme.text)
             typeface = Typeface.DEFAULT_BOLD
         })
         brandText.addView(TextView(this).apply {
             text = "${theme.name.uppercase(Locale("es", "ES"))} · ${desktopName(desktopIndex).uppercase(Locale("es", "ES"))}"
-            setTextSizePx(dpF(9f))
-            letterSpacing = 0.18f
+            setTextSizePx(dpF(if (compact) 7.5f else 9f))
+            letterSpacing = 0.14f
             setTextColor(theme.accentSoft)
         })
         brand.addView(brandText)
-        topRow.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        topRow.addView(headerIcon("✎", editMode) { applyEditMode(!editMode) },
-            LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) })
-        topRow.addView(headerIcon("◉", false) { startVoice() },
-            LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
-        headerClock = TextView(this).apply {
-            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            setTextSizePx(dpF(24f))
-            setTextColor(theme.text)
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.04f
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-            background = roundedDrawable(Color.argb(90, 255, 255, 255), dpF(14f), dp(1),
-                Color.argb(60, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
-        }
-        topRow.addView(headerClock)
-        header.addView(topRow)
+        header.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (statusText.isBlank())
             statusText = "MCADAUTO · ANDROID ${Build.VERSION.RELEASE} · ${theme.name.uppercase(Locale("es", "ES"))}"
         statusView = TextView(this).apply {
             text = statusText
-            setTextSizePx(dpF(9.5f))
-            letterSpacing = 0.06f
+            setTextSizePx(dpF(if (compact) 8.5f else 9.5f))
+            letterSpacing = 0.04f
             setTextColor(theme.muted)
-            maxLines = 2
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(4), 0, dp(3))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, dp(8), 0)
         }
-        header.addView(statusView)
+        header.addView(statusView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+        header.addView(headerIcon("✎", editMode) { applyEditMode(!editMode) },
+            LinearLayout.LayoutParams(dp(if (compact) 34 else 40), dp(if (compact) 34 else 40)).apply { marginEnd = dp(4) })
+        header.addView(headerIcon("◉", false) { startVoice() },
+            LinearLayout.LayoutParams(dp(if (compact) 34 else 40), dp(if (compact) 34 else 40)).apply { marginEnd = dp(8) })
+        headerClock = TextView(this).apply {
+            text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            setTextSizePx(dpF(if (compact) 18f else 24f))
+            setTextColor(theme.text)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.04f
+            setPadding(dp(8), dp(1), dp(8), dp(1))
+            background = roundedDrawable(Color.argb(90, 255, 255, 255), dpF(12f), dp(1),
+                Color.argb(60, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
+        }
+        header.addView(headerClock)
         root.addView(header, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -495,20 +494,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (voiceOverlayActive) overlay.show(statusText.ifBlank { "Di un comando" }, VoiceOverlayView.State.LISTENING)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Navegación inferior
+        // Navegación inferior (más baja en radios 1200x600 para dejar sitio a los widgets)
+        val navH = if (compact) dp(42) else dp(58)
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
             setBackgroundColor(theme.panel)
         }
-        val navItems = listOf("⌂\nINICIO", "➤\nMAPA", "♫\nMÚSICA", "◈\nCOCHE", "◉\nVOZ", "⚙\nAJUSTES")
-        navItems.forEachIndexed { i, label ->
+        val navItems = listOf(
+            "⌂" to "INICIO", "➤" to "MAPA", "♫" to "MÚSICA",
+            "◈" to "COCHE", "◉" to "VOZ", "⚙" to "AJUSTES"
+        )
+        navItems.forEachIndexed { i, pair ->
             val selected = page == i
+            val label = if (compact) "${pair.first} ${pair.second}" else "${pair.first}\n${pair.second}"
             val item = TextView(this).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setTextSizePx(dpF(10f))
+                setTextSizePx(dpF(if (compact) 10.5f else 10f))
+                maxLines = if (compact) 1 else 2
+                ellipsize = TextUtils.TruncateAt.END
                 setTextColor(if (selected) theme.accent else theme.muted)
                 typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 background = if (selected) roundedDrawable(
@@ -517,9 +523,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 ) else null
                 setOnClickListener { openPage(i) }
             }
-            nav.addView(item, LinearLayout.LayoutParams(0, dp(50), 1f).apply { if (i > 0) marginStart = dp(4) })
+            nav.addView(item, LinearLayout.LayoutParams(0, navH - dp(4), 1f).apply { if (i > 0) marginStart = dp(3) })
         }
-        root.addView(nav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
+        root.addView(nav, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, navH))
 
         setContentView(root)
         applyImmersive()

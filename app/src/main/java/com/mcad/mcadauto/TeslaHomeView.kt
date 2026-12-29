@@ -22,6 +22,7 @@ import java.util.Locale
  */
 class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLayout(context) {
 
+    private val compact: Boolean get() = resources.configuration.screenHeightDp <= 520 || resources.configuration.screenWidthDp.toFloat() / resources.configuration.screenHeightDp.coerceAtLeast(1) >= 1.8f
     private val accent: Int = host.theme.accent
     private val bg: Int = Color.rgb(17, 17, 18)
     private val panel: Int = Color.rgb(28, 28, 30)
@@ -75,7 +76,7 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(host.dp(14), host.dp(4), host.dp(14), host.dp(2))
+            setPadding(host.dp(if (compact) 10 else 14), host.dp(2), host.dp(if (compact) 10 else 14), host.dp(2))
         }
         val clock = label("", 10f, textMuted)
         clock.id = View.generateViewId()
@@ -93,7 +94,7 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
             weightSum = 100f
         }
         val left = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        speedText = label("--", 52f, textMain, true)
+        speedText = label("--", if (compact) 40f else 52f, textMain, true)
         left.addView(speedText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = host.dp(12); topMargin = host.dp(6)
         })
@@ -209,15 +210,15 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
                 b.background = roundedDrawable(Color.rgb(42, 42, 46), host.dpF(12f), host.dp(1),
                     if (key == "zlink") accent else Color.rgb(70, 70, 76))
             }
-            dock.addView(b, LinearLayout.LayoutParams(0, host.dp(54), 1f).apply { marginEnd = host.dp(3) })
+            dock.addView(b, LinearLayout.LayoutParams(0, host.dp(if (compact) 42 else 54), 1f).apply { marginEnd = host.dp(3) })
         }
-        root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, host.dp(66)))
+        root.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, host.dp(if (compact) 52 else 66)))
 
         // Estado multimedia (línea fina sobre el dock)
         mediaText = label("", 9f, textMuted)
         addView(mediaText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.START
-            leftMargin = host.dp(10); bottomMargin = host.dp(70)
+            leftMargin = host.dp(10); bottomMargin = host.dp(if (compact) 56 else 70)
         })
         refreshDynamic()
     }
@@ -235,11 +236,13 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         // Panel izquierdo redondeado
         paint.style = Paint.Style.FILL
         paint.color = panel
-        canvas.drawRoundRect(host.dp(8).toFloat(), host.dp(42).toFloat(), lw + host.dp(6), height - host.dp(74).toFloat(), host.dpF(12f), host.dpF(12f), paint)
+        val topY = host.dp(if (compact) 34 else 42).toFloat()
+        val bottomY = height - host.dp(if (compact) 56 else 74).toFloat()
+        canvas.drawRoundRect(host.dp(8).toFloat(), topY, lw + host.dp(6), bottomY, host.dpF(12f), host.dpF(12f), paint)
         paint.style = Paint.Style.STROKE
         paint.color = Color.rgb(52, 52, 56)
         paint.strokeWidth = 1f
-        canvas.drawRoundRect(host.dp(8).toFloat(), host.dp(42).toFloat(), lw + host.dp(6), height - host.dp(74).toFloat(), host.dpF(12f), host.dpF(12f), paint)
+        canvas.drawRoundRect(host.dp(8).toFloat(), topY, lw + host.dp(6), bottomY, host.dpF(12f), host.dpF(12f), paint)
         // Silueta cenital del coche en el panel izquierdo
         val cx = lw * 0.52f
         val cy = height * 0.56f
@@ -272,9 +275,9 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
 
         // Mapa estilizado a la derecha
         val mx = rightPanelX.toFloat()
-        val my = host.dp(42).toFloat()
+        val my = topY
         val mr = width - host.dp(8).toFloat()
-        val mb = height - host.dp(74).toFloat()
+        val mb = bottomY
         paint.style = Paint.Style.FILL
         paint.color = Color.rgb(72, 86, 76)
         canvas.drawRoundRect(mx, my, mr, mb, host.dpF(12f), host.dpF(12f), paint)

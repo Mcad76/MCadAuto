@@ -38,26 +38,59 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
 
     companion object {
         val WIDGETS = listOf(
-            WidgetSpec("speedometer", "Velocímetro", "Aguja, velocidad GPS/OBD2 y satélites", 0.13f, 0.34f, 0.235f, 0.60f),
-            WidgetSpec("clock", "Reloj y fecha", "Hora, día de la semana y fecha", 0.10f, 0.14f, 0.22f, 0.30f),
-            WidgetSpec("media", "Música", "Título, artista y controles de reproducción", 0.18f, 0.15f, 0.34f, 0.30f),
-            WidgetSpec("weather", "Tiempo", "Temperatura, cielo, viento y humedad", 0.11f, 0.16f, 0.20f, 0.30f),
-            WidgetSpec("nav", "Navegación", "Brújula, rumbo, coordenadas, Maps y Waze", 0.14f, 0.16f, 0.25f, 0.30f),
-            WidgetSpec("apps", "Apps favoritas", "Lanzador de hasta 8 aplicaciones", 0.13f, 0.16f, 0.24f, 0.30f),
-            WidgetSpec("vehicle", "Vehículo OBD2", "RPM, refrigerante, combustible y batería", 0.15f, 0.18f, 0.26f, 0.30f),
-            WidgetSpec("satellites", "Satélites GPS", "Satélites en uso/visibles, fix y precisión", 0.11f, 0.14f, 0.16f, 0.30f),
-            WidgetSpec("compass", "Brújula", "Rumbo del vehículo según GPS", 0.10f, 0.18f, 0.16f, 0.30f),
-            WidgetSpec("battery", "Batería", "Nivel de batería del equipo", 0.09f, 0.12f, 0.13f, 0.30f),
-            WidgetSpec("shortcuts", "Accesos rápidos", "Navegar, música, voz, apps, coche, ajustes", 0.16f, 0.16f, 0.30f, 0.30f),
-            WidgetSpec("voice", "Asistente de voz", "Botón grande para hablar", 0.10f, 0.14f, 0.16f, 0.30f),
-            WidgetSpec("maintenance", "Mantenimiento", "Próxima revisión y kilometraje", 0.11f, 0.14f, 0.20f, 0.28f),
-            WidgetSpec("map", "Mapa embebido", "Cartografía osmdroid online o MBTiles offline", 0.16f, 0.18f, 0.29f, 0.30f)
+            WidgetSpec("speedometer", "Velocímetro", "Aguja, velocidad GPS/OBD2 y satélites", 0.12f, 0.30f, 0.20f, 0.62f),
+            WidgetSpec("clock", "Reloj y fecha", "Hora, día de la semana y fecha", 0.10f, 0.12f, 0.18f, 0.28f),
+            WidgetSpec("media", "Música", "Título, artista y controles de reproducción", 0.16f, 0.14f, 0.30f, 0.30f),
+            WidgetSpec("weather", "Tiempo", "Temperatura, cielo, viento y humedad", 0.10f, 0.14f, 0.18f, 0.30f),
+            WidgetSpec("nav", "Navegación", "Brújula, rumbo, coordenadas, Maps y Waze", 0.14f, 0.16f, 0.25f, 0.32f),
+            WidgetSpec("apps", "Apps favoritas", "Lanzador de hasta 8 aplicaciones", 0.12f, 0.14f, 0.22f, 0.32f),
+            WidgetSpec("vehicle", "Vehículo OBD2", "RPM, refrigerante, combustible y batería", 0.14f, 0.16f, 0.24f, 0.32f),
+            WidgetSpec("satellites", "Satélites GPS", "Satélites en uso/visibles, fix y precisión", 0.10f, 0.12f, 0.16f, 0.28f),
+            WidgetSpec("compass", "Brújula", "Rumbo del vehículo según GPS", 0.10f, 0.16f, 0.14f, 0.28f),
+            WidgetSpec("battery", "Batería", "Nivel de batería del equipo", 0.09f, 0.12f, 0.13f, 0.28f),
+            WidgetSpec("shortcuts", "Accesos rápidos", "Navegar, música, voz, apps, coche, ajustes", 0.14f, 0.14f, 0.28f, 0.32f),
+            WidgetSpec("voice", "Asistente de voz", "Botón grande para hablar", 0.10f, 0.12f, 0.14f, 0.28f),
+            WidgetSpec("maintenance", "Mantenimiento", "Próxima revisión y kilometraje", 0.10f, 0.12f, 0.18f, 0.28f),
+            WidgetSpec("map", "Mapa embebido", "Cartografía osmdroid online o MBTiles offline", 0.16f, 0.16f, 0.26f, 0.32f)
         )
 
         fun widgetSpec(id: String): WidgetSpec = WIDGETS.firstOrNull { it.id == id } ?: WIDGETS.first()
         fun layoutKey(desktop: Int): String = "canvas_layout_v1_$desktop"
 
-        fun defaultLayout(desktop: Int): MutableList<WidgetLayout> = when (desktop) {
+        fun defaultLayout(desktop: Int, wide: Boolean = false): MutableList<WidgetLayout> = if (wide) when (desktop) {
+            1 -> mutableListOf(
+                WidgetLayout("media", 0.012f, 0.015f, 0.330f, 0.965f),
+                WidgetLayout("apps", 0.352f, 0.015f, 0.280f, 0.590f),
+                WidgetLayout("map", 0.352f, 0.625f, 0.280f, 0.355f),
+                WidgetLayout("clock", 0.642f, 0.015f, 0.170f, 0.300f),
+                WidgetLayout("weather", 0.822f, 0.015f, 0.166f, 0.300f),
+                WidgetLayout("shortcuts", 0.642f, 0.335f, 0.220f, 0.645f),
+                WidgetLayout("voice", 0.872f, 0.335f, 0.116f, 0.300f),
+                WidgetLayout("satellites", 0.872f, 0.655f, 0.116f, 0.325f)
+            )
+            2 -> mutableListOf(
+                WidgetLayout("speedometer", 0.012f, 0.015f, 0.200f, 0.965f),
+                WidgetLayout("vehicle", 0.222f, 0.015f, 0.300f, 0.470f),
+                WidgetLayout("maintenance", 0.222f, 0.505f, 0.300f, 0.475f),
+                WidgetLayout("nav", 0.532f, 0.015f, 0.230f, 0.470f),
+                WidgetLayout("map", 0.532f, 0.505f, 0.230f, 0.475f),
+                WidgetLayout("satellites", 0.772f, 0.015f, 0.106f, 0.470f),
+                WidgetLayout("compass", 0.888f, 0.015f, 0.100f, 0.470f),
+                WidgetLayout("shortcuts", 0.772f, 0.505f, 0.216f, 0.475f)
+            )
+            else -> mutableListOf(
+                WidgetLayout("speedometer", 0.012f, 0.015f, 0.185f, 0.965f),
+                WidgetLayout("clock", 0.207f, 0.015f, 0.160f, 0.300f),
+                WidgetLayout("weather", 0.377f, 0.015f, 0.160f, 0.300f),
+                WidgetLayout("satellites", 0.547f, 0.015f, 0.115f, 0.300f),
+                WidgetLayout("battery", 0.672f, 0.015f, 0.095f, 0.300f),
+                WidgetLayout("voice", 0.777f, 0.015f, 0.100f, 0.300f),
+                WidgetLayout("compass", 0.887f, 0.015f, 0.100f, 0.300f),
+                WidgetLayout("media", 0.207f, 0.335f, 0.350f, 0.645f),
+                WidgetLayout("nav", 0.567f, 0.335f, 0.215f, 0.645f),
+                WidgetLayout("shortcuts", 0.792f, 0.335f, 0.196f, 0.645f)
+            )
+        } else when (desktop) {
             1 -> mutableListOf(
                 WidgetLayout("media", 0.020f, 0.030f, 0.430f, 0.930f),
                 WidgetLayout("apps", 0.470f, 0.030f, 0.290f, 0.610f),
@@ -201,8 +234,18 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         if (w > 0 && h > 0) reloadWidgets()
     }
 
+    private fun isWideCarScreen(): Boolean {
+        val cfg = resources.configuration
+        return cfg.screenHeightDp <= 520 || (cfg.screenWidthDp.toFloat() / cfg.screenHeightDp.coerceAtLeast(1) >= 1.8f)
+    }
+
     private fun loadLayout(desktopIndex: Int): MutableList<WidgetLayout> {
-        val raw = prefs.getString(layoutKey(desktopIndex), null) ?: return defaultLayout(desktopIndex).also { layouts = it; normalizeLayout() }
+        val wide = isWideCarScreen()
+        val key = if (wide) layoutKey(desktopIndex) + "_wide" else layoutKey(desktopIndex)
+        // En radios anchas (1200x600 aprox.) preferimos el layout ancho si no existe uno guardado
+        // para esa orientación; evita reaprovechar un layout estrecho antiguo que queda mal colocado.
+        val raw = prefs.getString(key, null) ?: if (wide) null else prefs.getString(layoutKey(desktopIndex), null)
+        if (raw == null) return defaultLayout(desktopIndex, wide).also { layouts = it; normalizeLayout() }
         return try {
             val array = JSONArray(raw)
             val result = mutableListOf<WidgetLayout>()
@@ -215,11 +258,11 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 clampLayout(l)
                 result.add(l)
             }
-            val out = result.ifEmpty { defaultLayout(desktopIndex) }.toMutableList()
+            val out = result.ifEmpty { defaultLayout(desktopIndex, wide) }.toMutableList()
             layouts = out
             normalizeLayout()
             layouts
-        } catch (_: Exception) { defaultLayout(desktopIndex).also { layouts = it; normalizeLayout() } }
+        } catch (_: Exception) { defaultLayout(desktopIndex, wide).also { layouts = it; normalizeLayout() } }
     }
 
     fun saveLayout() {
@@ -231,7 +274,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 put("w", l.w.toDouble()); put("h", l.h.toDouble())
             })
         }
-        prefs.edit().putString(layoutKey(desktop), array.toString()).apply()
+        val key = if (isWideCarScreen()) layoutKey(desktop) + "_wide" else layoutKey(desktop)
+        prefs.edit().putString(key, array.toString()).apply()
     }
 
     private val outerMargin = WidgetLayoutEngine.OUTER_MARGIN
@@ -263,8 +307,10 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun currentLayouts(): List<WidgetLayout> = layouts
 
     fun resetDesktopLayout() {
-        prefs.edit().remove(layoutKey(desktop)).apply()
-        layouts = defaultLayout(desktop)
+        val wide = isWideCarScreen()
+        val key = if (wide) layoutKey(desktop) + "_wide" else layoutKey(desktop)
+        prefs.edit().remove(key).apply()
+        layouts = defaultLayout(desktop, wide)
         reloadWidgets()
     }
 
@@ -401,6 +447,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
 
     private val responsiveScale: Float
         get() = when {
+            resources.configuration.screenHeightDp <= 400 -> 0.78f
             resources.configuration.screenWidthDp < 1000 -> 0.88f
             resources.configuration.screenWidthDp >= 1600 -> 1.08f
             else -> 1f
