@@ -53,7 +53,8 @@ class VoskWakeService : Service() {
         try {
             sendStatus("Cargando modelo de voz offline…")
             model = Model(path)
-            recognizer = Recognizer(model!!, 16000.0f)
+            recognizer = runCatching { Recognizer(model!!, 16000.0f, VoiceCommands.voskGrammar()) }
+                .getOrElse { Recognizer(model!!, 16000.0f) }
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (min <= 0) throw IllegalStateException("El micrófono no admite captura PCM a 16 kHz")
             recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 4096))
@@ -66,10 +67,10 @@ class VoskWakeService : Service() {
                 if (count > 0) {
                     val ended = recognizer?.acceptWaveForm(buffer, count) == true
                     if (ended) {
-                        val text = normalizeSpeech(JSONObject(recognizer?.result ?: "{}").optString("text"))
+                        val text = normalizeSpeech(VoiceCommands.normalize(JSONObject(recognizer?.result ?: "{}").optString("text")))
                         consumeFinal(text)
                     } else {
-                        val partial = normalizeSpeech(JSONObject(recognizer?.partialResult ?: "{}").optString("partial"))
+                        val partial = normalizeSpeech(VoiceCommands.normalize(JSONObject(recognizer?.partialResult ?: "{}").optString("partial")))
                         consumePartial(partial)
                     }
                     if (armed && SystemClock.uptimeMillis() - armedAt > ARM_TIMEOUT_MS) {

@@ -25,6 +25,8 @@ class ThemeArtView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var photo: Bitmap? = null
         set(value) { field = value; invalidate() }
+    var dayMode: Boolean = false
+        set(value) { field = value; invalidate() }
 
     private val stars = List(90) { Triple(Random.nextFloat(), Random.nextFloat() * 0.58f, Random.nextFloat()) }
 
@@ -36,6 +38,11 @@ class ThemeArtView(context: Context) : View(context) {
         val bitmap = photo
         if (bitmap != null && !bitmap.isRecycled) {
             drawPhoto(canvas, bitmap, w, h)
+            if (dayMode) {
+                val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                p.color = Color.argb(160, 236, 242, 248)
+                canvas.drawRect(0f, 0f, w, h, p)
+            }
             return
         }
         canvas.save()
@@ -51,6 +58,11 @@ class ThemeArtView(context: Context) : View(context) {
             else -> drawCustom(canvas)
         }
         canvas.restore()
+        if (dayMode) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.color = Color.argb(205, 234, 240, 247)
+            canvas.drawRect(0f, 0f, w, h, p)
+        }
     }
 
     // ------------------------------------------------------------------ foto propia
@@ -64,8 +76,19 @@ class ThemeArtView(context: Context) : View(context) {
         val sh = h / scale
         val src = Rect(((iw - sw) / 2f).toInt(), ((ih - sh) / 2f).toInt(), ((iw + sw) / 2f).toInt(), ((ih + sh) / 2f).toInt())
         canvas.drawBitmap(bitmap, src, RectF(0f, 0f, w, h), p)
-        // Degradado para mantener legibles los widgets sobre cualquier fotografía.
-        p.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x8A000000.toInt(), 0x26000000, 0x8F000000.toInt()), floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
+        // Degradado adaptativo: oscuro sobre fotos claras, claro sobre fotos oscuras en modo día.
+        val probe = Bitmap.createScaledBitmap(bitmap, 12, 8, true)
+        var sum = 0L
+        for (y in 0 until probe.height) for (x in 0 until probe.width) {
+            val c = probe.getPixel(x, y)
+            sum += (Color.red(c) + Color.green(c) + Color.blue(c)) / 3L
+        }
+        probe.recycle()
+        val bright = sum / (12L * 8L) > 140L
+        val lightMode = dayMode || !bright
+        val colors = if (lightMode) intArrayOf(0xC8F0F4F8.toInt(), 0x8CE6EDF3.toInt(), 0xC8E8EEF5.toInt())
+            else intArrayOf(0x8A000000.toInt(), 0x26000000, 0x8F000000.toInt())
+        p.shader = LinearGradient(0f, 0f, 0f, h, colors, floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, p)
         p.shader = null
         p.style = Paint.Style.STROKE

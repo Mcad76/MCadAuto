@@ -84,12 +84,30 @@ object LauncherThemes {
         "Blanco" to Color.rgb(235, 240, 240)
     )
 
+    fun isDayMode(prefs: SharedPreferences): Boolean = when (prefs.getString("day_night_mode", "auto")) {
+        "day" -> true
+        "night" -> false
+        else -> java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) in 7..18
+    }
+
     fun themeFor(prefs: SharedPreferences, index: Int): LauncherTheme {
         val customAccent = prefs.getInt("custom_accent", DEFAULT_ACCENT)
         val list = all(customAccent)
-        val base = list[index.coerceIn(0, list.lastIndex)]
-        if (base.id != "custom") return base
-        val onAccent = if (isLight(customAccent)) Color.rgb(8, 30, 30) else Color.WHITE
-        return base.copy(onAccent = onAccent)
+        var base = list[index.coerceIn(0, list.lastIndex)]
+        if (base.id == "custom") {
+            val onAccent = if (isLight(customAccent)) Color.rgb(8, 30, 30) else Color.WHITE
+            base = base.copy(onAccent = onAccent)
+        }
+        if (isDayMode(prefs)) {
+            base = base.copy(
+                bg = Color.rgb(224, 232, 240),
+                panel = Color.rgb(246, 249, 252),
+                panelAlpha = 236,
+                text = Color.rgb(18, 26, 36),
+                muted = Color.rgb(86, 100, 116),
+                accentSoft = if (isLight(base.accent)) Color.rgb(24, 96, 130) else base.accent
+            )
+        }
+        return base
     }
 }

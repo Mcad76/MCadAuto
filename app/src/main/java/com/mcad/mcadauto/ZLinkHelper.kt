@@ -4,6 +4,8 @@ import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 
 object ZLinkHelper {
@@ -91,4 +93,30 @@ object ZLinkHelper {
     }
 
     fun targetLabel(pkg: String): String = knownTargets.firstOrNull { it.pkg == pkg }?.label ?: pkg
+
+    const val PREF_LAST_RESULT = "zlink_last_result"
+
+    /** Estado legible del auto-lanzado: permite ver por qué no se dispara en una radio concreta. */
+    fun diagnose(context: Context): String {
+        val enabled = isEnabled(context)
+        val pkg = resolveTargetPackage(context)
+        val installed = installedTargets(context)
+        val trigger = triggerAddress(context)
+        val btPermission = if (Build.VERSION.SDK_INT >= 31)
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        else ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH) == PackageManager.PERMISSION_GRANTED
+        val lastResult = prefs(context).getString(PREF_LAST_RESULT, "Sin intentos registrados")
+        return buildString {
+            append("Auto-lanzado: ${if (enabled) "ACTIVO" else "DESACTIVADO"}\n")
+            append("App destino: ${pkg?.let { targetLabel(it) } ?: "no detectada"}\n")
+            append("Apps instaladas: ${installed.joinToString { it.label }.ifBlank { "ninguna" }}\n")
+            append("Permiso Bluetooth: ${if (btPermission) "concedido" else "FALTA (concede Bluetooth cercano)"}\n")
+            append("Disparador: ${if (trigger.isBlank()) "cualquier dispositivo" else triggerName(context).ifBlank { trigger }}\n")
+            append("Último intento: $lastResult")
+        }
+    }
+
+    fun recordResult(context: Context, message: String) {
+        prefs(context).edit().putString(PREF_LAST_RESULT, message).apply()
+    }
 }

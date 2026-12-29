@@ -31,7 +31,6 @@ import kotlin.math.*
  */
 class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
 
-    data class WidgetLayout(val id: String, var x: Float, var y: Float, var w: Float, var h: Float)
     data class WidgetSpec(val id: String, val label: String, val description: String, val minW: Float, val minH: Float, val defW: Float, val defH: Float)
     private data class Binding(val view: View, val update: () -> Unit)
 
@@ -216,74 +215,30 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         prefs.edit().putString(layoutKey(desktop), array.toString()).apply()
     }
 
-    private val outerMargin = 0.012f
+    private val outerMargin = WidgetLayoutEngine.OUTER_MARGIN
     private val gap = 0.012f
-    private val snapStep = 0.005f
+    private val snapStep = WidgetLayoutEngine.SNAP_STEP
 
-    private fun snap(v: Float): Float = (round(v / snapStep) * snapStep).coerceIn(0f, 1f)
+    private fun specMin(id: String): Pair<Float, Float> = widgetSpec(id).minW to widgetSpec(id).minH
+
+    private fun snap(v: Float): Float = WidgetLayoutEngine.snap(v, snapStep)
 
     private fun clampLayout(l: WidgetLayout, bounds: Boolean = true) {
-        val spec = widgetSpec(l.id)
-        val maxW = (1f - outerMargin * 2).coerceAtLeast(spec.minW)
-        val maxH = (1f - outerMargin * 2).coerceAtLeast(spec.minH)
-        l.w = l.w.coerceIn(spec.minW, maxW)
-        l.h = l.h.coerceIn(spec.minH, maxH)
-        l.x = l.x.coerceIn(outerMargin, (1f - outerMargin - l.w).coerceAtLeast(outerMargin))
-        l.y = l.y.coerceIn(outerMargin, (1f - outerMargin - l.h).coerceAtLeast(outerMargin))
-        if (!bounds) { l.x = l.x.coerceIn(outerMargin, 0.99f); l.y = l.y.coerceIn(outerMargin, 0.99f) }
+        WidgetLayoutEngine.clamp(l, widgetSpec(l.id).minW, widgetSpec(l.id).minH,
+            if (bounds) outerMargin else 0f)
     }
 
-    private fun overlaps(a: WidgetLayout, b: WidgetLayout): Boolean {
-        val ax2 = a.x + a.w; val ay2 = a.y + a.h
-        val bx2 = b.x + b.w; val by2 = b.y + b.h
-        return a.x < bx2 - 0.001f && ax2 > b.x + 0.001f && a.y < by2 - 0.001f && ay2 > b.y + 0.001f
-    }
+    private fun overlaps(a: WidgetLayout, b: WidgetLayout): Boolean = WidgetLayoutEngine.overlaps(a, b)
 
     private fun collides(candidate: WidgetLayout, exceptId: String): Boolean =
-        layouts.any { it.id != exceptId && overlaps(candidate, it) }
+        WidgetLayoutEngine.collides(candidate, layouts.filter { it.id != exceptId })
 
     private fun resolvePosition(moving: WidgetLayout) {
-        clampLayout(moving)
-        moving.x = snap(moving.x); moving.y = snap(moving.y); clampLayout(moving)
-        if (!collides(moving, moving.id)) return
-        val baseX = moving.x; val baseY = moving.y
-        var best: Pair<Float, Float>? = null
-        var bestDist = Float.MAX_VALUE
-        val step = 0.01f
-        var r = step
-        while (r <= 0.8f && best == null) {
-            var k = -r
-            while (k <= r) {
-                val candidates = listOf(
-                    baseX + k to baseY - r, baseX + k to baseY + r,
-                    baseX - r to baseY + k, baseX + r to baseY + k
-                )
-                for ((cx, cy) in candidates) {
-                    val t = moving.copy(x = cx, y = cy)
-                    clampLayout(t)
-                    if (!collides(t, moving.id)) {
-                        val d = hypot((t.x - baseX).toDouble(), (t.y - baseY).toDouble()).toFloat()
-                        if (d < bestDist) { bestDist = d; best = t.x to t.y }
-                    }
-                }
-                k += step
-            }
-            r += step
-        }
-        val b = best
-        if (b != null) { moving.x = b.first; moving.y = b.second; clampLayout(moving) }
+        WidgetLayoutEngine.resolvePosition(moving, layouts, widgetSpec(moving.id).minW, widgetSpec(moving.id).minH)
     }
 
     private fun normalizeLayout() {
-        // asegurar que ningún layout guardado quede fuera/pisado
-        layouts.forEach { clampLayout(it) }
-        for (i in layouts.indices) {
-            val l = layouts[i]
-            val others = layouts.toMutableList()
-            layouts = others
-            if (collides(l, l.id)) resolvePosition(l)
-        }
-        layouts.forEach { clampLayout(it) }
+        layouts = WidgetLayoutEngine.normalize(layouts) { id -> specMin(id) }
     }
 
     fun currentLayouts(): List<WidgetLayout> = layouts
@@ -297,21 +252,17 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun addWidget(id: String) {
         if (layouts.any { it.id == id }) return
         val spec = widgetSpec(id)
-        val candidate = WidgetLayout(id, outerMargin, outerMargin, spec.defW, spec.defH)
-        clampLayout(candidate)
-        var placed = false
-        var y = outerMargin
-        while (y <= 1f - outerMargin - candidate.h + 0.001f && !placed) {
-            var x = outerMargin
-            while (x <= 1f - outerMargin - candidate.w + 0.001f) {
-                candidate.x = snap(x); candidate.y = snap(y); clampLayout(candidate)
-                if (!collides(candidate, id)) { placed = true; break }
-                x += 0.02f
-            }
-            if (!placed) y += 0.02f
+        val spot = WidgetLayoutEngine.findFreeSpot(
+            WidgetLayout(id, outerMargin, outerMargin, spec.defW, spec.defH),
+            layouts, spec.minW, spec.minH
+        ) ?: WidgetLayoutEngine.findFreeSpot(
+            WidgetLayout(id, outerMargin, outerMargin, spec.minW, spec.minH),
+            layouts, spec.minW, spec.minH
+        )
+        val placed = spot ?: WidgetLayout(id, outerMargin, outerMargin, spec.minW, spec.minH).also {
+            WidgetLayoutEngine.resolvePosition(it, layouts, spec.minW, spec.minH)
         }
-        if (!placed) { candidate.x = outerMargin; candidate.y = outerMargin; clampLayout(candidate); resolvePosition(candidate) }
-        layouts.add(candidate.copy())
+        layouts.add(placed.copy())
         saveLayout()
         reloadWidgets()
     }
@@ -325,11 +276,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun resizeWidget(id: String, deltaW: Float, deltaH: Float) {
         val l = layouts.firstOrNull { it.id == id } ?: return
         val spec = widgetSpec(id)
-        val before = l.copy()
-        l.w = (l.w + deltaW).coerceIn(spec.minW, 1f - outerMargin - l.x)
-        l.h = (l.h + deltaH).coerceIn(spec.minH, 1f - outerMargin - l.y)
-        clampLayout(l)
-        if (collides(l, id)) { l.w = before.w; l.h = before.h }
+        WidgetLayoutEngine.resizeSafe(l, l.w + deltaW, l.h + deltaH,
+            layouts.filter { it.id != id }, spec.minW, spec.minH)
         saveLayout()
         reloadWidgets()
     }
@@ -337,13 +285,19 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun scaleWidget(id: String, factor: Float) {
         val l = layouts.firstOrNull { it.id == id } ?: return
         val spec = widgetSpec(id)
-        val before = l.copy()
-        l.w = (l.w * factor).coerceIn(spec.minW, 1f - outerMargin - l.x)
-        l.h = (l.h * factor).coerceIn(spec.minH, 1f - outerMargin - l.y)
-        clampLayout(l)
-        if (collides(l, id)) { l.w = before.w; l.h = before.h }
+        WidgetLayoutEngine.resizeSafe(l, l.w * factor, l.h * factor,
+            layouts.filter { it.id != id }, spec.minW, spec.minH)
         saveLayout()
         reloadWidgets()
+    }
+
+    fun resizeBox(id: String, newW: Float, newH: Float): Boolean {
+        val l = layouts.firstOrNull { it.id == id } ?: return false
+        val spec = widgetSpec(id)
+        val ok = WidgetLayoutEngine.resizeSafe(l, newW, newH,
+            layouts.filter { it.id != id }, spec.minW, spec.minH)
+        if (ok) saveLayout()
+        return ok
     }
 
     fun refreshDynamic() {

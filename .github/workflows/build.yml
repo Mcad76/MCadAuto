@@ -33,12 +33,25 @@ jobs:
       - name: Permisos del wrapper
         run: chmod +x ./gradlew
 
-      - name: Compilar APK debug
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Tests unitarios
+        run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Publicar APK como artefacto
+      - name: Lint
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Compilar APK debug y release
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
+
+      - name: Publicar APK debug
         uses: actions/upload-artifact@v7
         with:
           name: MCadAuto-apk-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Publicar APK release (sin firma)
+        uses: actions/upload-artifact@v7
+        with:
+          name: MCadAuto-apk-release
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error

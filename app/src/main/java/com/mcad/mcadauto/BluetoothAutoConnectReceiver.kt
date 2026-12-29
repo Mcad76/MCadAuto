@@ -32,11 +32,21 @@ class BluetoothAutoConnectReceiver : BroadcastReceiver() {
                 if (!ZLinkHelper.shouldTriggerFor(context, device)) return
                 val pkg = ZLinkHelper.resolveTargetPackage(context) ?: return
                 // Avoid relaunch loop if already foreground-ish; just attempt launch.
-                val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                if (launch == null) {
+                    ZLinkHelper.recordResult(context, "Sin actividad de lanzamiento para $pkg")
+                    return
+                }
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(launch) }
-                    .onSuccess { Log.i("MCadAuto", "ZLink auto-lanzado: $pkg") }
-                    .onFailure { Log.w("MCadAuto", "No se pudo lanzar $pkg", it) }
+                    .onSuccess {
+                        Log.i("MCadAuto", "ZLink auto-lanzado: $pkg")
+                        ZLinkHelper.recordResult(context, "OK · ${ZLinkHelper.targetLabel(pkg)} · $name")
+                    }
+                    .onFailure {
+                        Log.w("MCadAuto", "No se pudo lanzar $pkg", it)
+                        ZLinkHelper.recordResult(context, "Bloqueado: ${it.localizedMessage ?: "error del sistema"}")
+                    }
             }
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 Log.i("MCadAuto", "BT desconectado: $name $addr")

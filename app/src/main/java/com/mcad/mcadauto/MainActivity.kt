@@ -164,6 +164,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLogger.install(this)
         themeIndex = prefs.getInt("theme", 0).coerceIn(0, 5)
         theme = LauncherThemes.themeFor(prefs, themeIndex)
         desktopIndex = prefs.getInt("desktop_index", 0).coerceIn(0, 2)
@@ -179,6 +180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ensureBundledVoskModel()
         mainHandler.post(ticker)
         requestLocationIfNeeded()
+        mainHandler.postDelayed({ PermissionOnboarding.maybeShow(this) }, 1200L)
     }
 
     private fun registerVoiceAndCanReceivers() {
@@ -942,11 +944,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     fun speedAndSource(): Pair<Float?, String> {
-        val gps = telemetry.speedKmh
-        if (telemetry.hasRecentFix && gps != null) return gps to "GPS"
-        val obd = obdReading.speedKmh
-        if (obdConnected && obd != null) return obd.toFloat() to "OBD"
-        return null to "GPS"
+        val gps = telemetry.speedKmh.takeIf { telemetry.hasRecentFix }
+        val obd = obdReading.speedKmh.toFloat().takeIf { obdConnected }
+        return when (prefs.getString("speed_source", "auto")) {
+            "gps" -> gps to "GPS"
+            "obd" -> obd to "OBD"
+            else -> (obd ?: gps) to if (obd != null) "OBD" else "GPS"
+        }
+    }
+
+    fun speedLimit(): Int = prefs.getInt("speed_limit", 0)
+
+    fun isSpeeding(): Boolean {
+        val limit = speedLimit()
+        val speed = speedAndSource().first ?: return false
+        return limit in 10..250 && speed > limit + 2f
     }
 
     fun mediaStatus(): MediaStatus {
@@ -1355,6 +1367,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addRow("TEMA" to { chooseTheme() }, "COLOR DE ACENTO" to { chooseCustomAccent() })
         addRow("FONDO / FOTO" to { chooseWallpaper() }, "ESCALA VELOCÍMETRO" to { openGaugeSettings() })
         addRow("OPACIDAD PANELES" to { openOpacitySettings() }, "CLIMA" to { openWeatherSettings() })
+        addRow("MODO DÍA/NOCHE" to { openDayNightSettings() }, "FUENTE VELOCIDAD" to { openSpeedSourceSettings() })
+        addButton("AVISO DE LÍMITE DE VELOCIDAD") { openSpeedLimitSettings() }
         addRow(
             "APPS FAVORITAS" to { chooseFavoriteApps() },
             "MOVER WIDGETS" to {
@@ -1378,7 +1392,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val zLabel = zPkg?.let { ZLinkHelper.targetLabel(it) } ?: "No detectado"
         val zAuto = if (ZLinkHelper.isEnabled(this)) "ACTIVO" else "DESACTIVADO"
         val trigger = ZLinkHelper.triggerName(this).ifBlank { ZLinkHelper.triggerAddress(this).ifBlank { "cualquier dispositivo" } }
-        addCard("Conexión automática al coche", "App destino: $zLabel\nAuto-lanzado al conectar Bluetooth: $zAuto\nDisparador: $trigger\nÚltimo BT: ${prefs.getString("last_bt_name", "-")} (${prefs.getString("last_bt_addr", "-")})")
+        addCard("Conexión automática al coche", ZLinkHelper.diagnose(this))
         addRow("ABRIR ZLINK" to { launchZLink() }, "PROBAR AUTO" to { launchZLink() })
         addRow(
             "AUTO ZLINK ON" to { ZLinkHelper.setEnabled(this, true); statusOrToast("Auto ZLink activado"); render() },
@@ -1403,7 +1417,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
                 .onFailure { statusOrToast("No se pudo abrir Ajustes de Android") }
         }
-        addCard("Información de la aplicación", "MCadAuto 1.0.0 · creado por MCad\nLauncher tipo Android Auto/Tesla para radios Android. Interfaces editables, voz offline, OBD2/CAN, ZLink auto por Bluetooth.\nRepositorio: https://github.com/MCad/MCadAuto")
+        addRow("COMPROBAR PERMISOS" to { showPermissionsStatus() }, "EXPORTAR LOG" to { exportCrashLog() })
+        addCard("Informe de incidencias", if (File(filesDir, "mcadauto_crash.log").exists())
+            "Hay un registro de errores guardado. Puedes compartirlo para diagnosticar problemas de esta radio."
+        else "Sin errores registrados. Si la app se cierra inesperadamente, el volcado se guardará aquí automáticamente.")
+        addCard("Información de la aplicación", "MCadAuto 1.1.0 · creado por MCad\nLauncher tipo Android Auto/Tesla para radios Android. Interfaces editables, voz offline, OBD2/CAN, ZLink auto por Bluetooth.\nRepositorio: https://github.com/MCad/MCadAuto")
+    }
+
+    private fun openDayNightSettings() {
+        val options = listOf("auto" to "Automático (según la hora)", "night" to "Siempre oscuro", "day" to "Siempre claro")
+        val current = prefs.getString("day_night_mode", "auto")
+        AlertDialog.Builder(this).setTitle("Modo día / noche")
+            .setSingleChoiceItems(options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == current }.coerceAtLeast(0)) { d, which ->
+                prefs.edit().putString("day_night_mode", options[which].first).apply()
+                d.dismiss()
+                applyThemeToRoot()
+                render()
+                setStatus("Apariencia: ${options[which].second}")
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun openSpeedSourceSettings() {
+        val options = listOf("auto" to "Automática (OBD si está, si no GPS)", "gps" to "Solo GPS", "obd" to "Solo OBD2")
+        val current = prefs.getString("speed_source", "auto")
+        AlertDialog.Builder(this).setTitle("Fuente de velocidad")
+            .setSingleChoiceItems(options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == current }.coerceAtLeast(0)) { d, which ->
+                prefs.edit().putString("speed_source", options[which].first).apply()
+                d.dismiss()
+                homeCanvas?.refreshDynamic()
+                setStatus("Velocidad: ${options[which].second}")
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun openSpeedLimitSettings() {
+        val options = listOf(0, 30, 50, 70, 90, 100, 110, 120, 130)
+        val labels = options.map { if (it == 0) "Desactivado" else "$it km/h" }.toTypedArray()
+        val current = prefs.getInt("speed_limit", 0)
+        AlertDialog.Builder(this).setTitle("Aviso de límite de velocidad")
+            .setSingleChoiceItems(labels, options.indexOf(current).coerceAtLeast(0)) { d, which ->
+                prefs.edit().putInt("speed_limit", options[which]).apply()
+                d.dismiss()
+                homeCanvas?.refreshDynamic()
+                setStatus(if (options[which] == 0) "Aviso de velocidad desactivado" else "Límite: ${options[which]} km/h")
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun showPermissionsStatus() {
+        val missing = PermissionOnboarding.missing(this)
+        val text = if (missing.isEmpty()) "Todos los permisos necesarios están concedidos."
+        else "Pendientes: " + missing.joinToString(", ") { PermissionOnboarding.label(it) }
+        AlertDialog.Builder(this).setTitle("Permisos de MCadAuto").setMessage(text)
+            .setPositiveButton("Solicitar / Ajustes") { _, _ ->
+                val runtime = missing.filter { it != "notification_listener" }
+                if (runtime.isNotEmpty()) ActivityCompat.requestPermissions(this, runtime.toTypedArray(), 720)
+                if (missing.contains("notification_listener")) {
+                    runCatching { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                }
+            }
+            .setNeutralButton("Borrar informe de errores") { _, _ ->
+                CrashLogger.clear(this)
+                statusOrToast("Informe de errores borrado")
+                if (page == 5) render()
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun exportCrashLog() {
+        val intent = CrashLogger.shareIntent(this)
+        if (intent == null) {
+            statusOrToast("No hay errores registrados para compartir")
+            return
+        }
+        runCatching { startActivity(intent) }.onFailure { statusOrToast("No se pudo compartir el informe: ${it.localizedMessage}") }
     }
 
     private fun openOpacitySettings() {
