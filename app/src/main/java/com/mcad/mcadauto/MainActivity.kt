@@ -1551,7 +1551,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("Cerrar", null).show()
     }
 
-
+    private fun openDayNightSettings() {
         val options = listOf("auto" to "Automático (según la hora)", "night" to "Siempre oscuro", "day" to "Siempre claro")
         val current = prefs.getString("day_night_mode", "auto")
         AlertDialog.Builder(this).setTitle("Modo día / noche")
