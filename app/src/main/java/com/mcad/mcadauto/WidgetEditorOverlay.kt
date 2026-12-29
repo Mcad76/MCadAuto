@@ -1,6 +1,5 @@
 package com.mcad.mcadauto
 
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -8,7 +7,7 @@ import android.view.View
 import kotlin.math.hypot
 
 /** Guías, rejilla, tiradores de esquina y aviso de colisión del editor de widgets. */
-class WidgetEditorOverlay(context: Context, private val host: MainActivity) : View(context) {
+class WidgetEditorOverlay(private val host: MainActivity) : View(host) {
     var layouts: List<WidgetLayout> = emptyList()
     var activeId: String? = null
     var collision: Boolean = false

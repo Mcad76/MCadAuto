@@ -188,7 +188,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             bottomMargin = host.dp(1)
         })
         editorOverlay.isClickable = false
-        addView(editorOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(editorOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         editorOverlay.visibility = GONE
         desktop = host.desktopIndex.coerceIn(0, 2)
         layouts = loadLayout(desktop)

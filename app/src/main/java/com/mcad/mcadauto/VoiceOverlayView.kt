@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -66,7 +67,7 @@ class VoiceOverlayView(context: Context, private val host: MainActivity) : Frame
             gravity = Gravity.CENTER
             setTextColor(host.theme.text)
             setTextSizePx(host.dpF(15f))
-            background = host.roundedDrawable(Color.argb(50, 255, 255, 255), host.dpF(16f))
+            background = roundedDrawable(Color.argb(50, 255, 255, 255), host.dpF(16f))
             setPadding(host.dp(8), host.dp(4), host.dp(8), host.dp(4))
             setOnClickListener { host.cancelVoice() }
         }
