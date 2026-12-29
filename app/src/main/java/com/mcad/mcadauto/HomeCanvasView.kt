@@ -57,31 +57,31 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
 
         fun defaultLayout(desktop: Int): MutableList<WidgetLayout> = when (desktop) {
             1 -> mutableListOf(
-                WidgetLayout("media", 0.015f, 0.03f, 0.42f, 0.94f),
-                WidgetLayout("apps", 0.445f, 0.03f, 0.32f, 0.94f),
-                WidgetLayout("clock", 0.775f, 0.03f, 0.21f, 0.31f),
-                WidgetLayout("weather", 0.775f, 0.355f, 0.21f, 0.28f),
-                WidgetLayout("voice", 0.775f, 0.65f, 0.21f, 0.32f)
+                WidgetLayout("media", 0.020f, 0.030f, 0.430f, 0.930f),
+                WidgetLayout("apps", 0.470f, 0.030f, 0.290f, 0.610f),
+                WidgetLayout("clock", 0.780f, 0.030f, 0.200f, 0.290f),
+                WidgetLayout("weather", 0.780f, 0.340f, 0.200f, 0.300f),
+                WidgetLayout("voice", 0.470f, 0.660f, 0.510f, 0.300f)
             )
             2 -> mutableListOf(
-                WidgetLayout("speedometer", 0.015f, 0.03f, 0.28f, 0.94f),
-                WidgetLayout("vehicle", 0.305f, 0.03f, 0.33f, 0.46f),
-                WidgetLayout("maintenance", 0.305f, 0.51f, 0.33f, 0.46f),
-                WidgetLayout("satellites", 0.645f, 0.03f, 0.17f, 0.46f),
-                WidgetLayout("compass", 0.825f, 0.03f, 0.16f, 0.46f),
-                WidgetLayout("shortcuts", 0.645f, 0.51f, 0.33f, 0.46f)
+                WidgetLayout("speedometer", 0.020f, 0.030f, 0.250f, 0.930f),
+                WidgetLayout("vehicle", 0.290f, 0.030f, 0.330f, 0.450f),
+                WidgetLayout("maintenance", 0.290f, 0.500f, 0.330f, 0.460f),
+                WidgetLayout("satellites", 0.640f, 0.030f, 0.160f, 0.450f),
+                WidgetLayout("compass", 0.820f, 0.030f, 0.160f, 0.450f),
+                WidgetLayout("shortcuts", 0.640f, 0.500f, 0.340f, 0.460f)
             )
             else -> mutableListOf(
-                WidgetLayout("speedometer", 0.008f, 0.02f, 0.235f, 0.96f),
-                WidgetLayout("clock", 0.25f, 0.02f, 0.228f, 0.30f),
-                WidgetLayout("weather", 0.485f, 0.02f, 0.20f, 0.30f),
-                WidgetLayout("satellites", 0.692f, 0.02f, 0.14f, 0.30f),
-                WidgetLayout("battery", 0.839f, 0.02f, 0.152f, 0.30f),
-                WidgetLayout("media", 0.25f, 0.345f, 0.445f, 0.315f),
-                WidgetLayout("nav", 0.702f, 0.345f, 0.29f, 0.315f),
-                WidgetLayout("shortcuts", 0.25f, 0.675f, 0.36f, 0.305f),
-                WidgetLayout("voice", 0.617f, 0.675f, 0.17f, 0.305f),
-                WidgetLayout("apps", 0.794f, 0.675f, 0.197f, 0.305f)
+                WidgetLayout("speedometer", 0.015f, 0.030f, 0.220f, 0.930f),
+                WidgetLayout("clock", 0.255f, 0.030f, 0.220f, 0.290f),
+                WidgetLayout("weather", 0.495f, 0.030f, 0.200f, 0.290f),
+                WidgetLayout("satellites", 0.715f, 0.030f, 0.130f, 0.290f),
+                WidgetLayout("battery", 0.865f, 0.030f, 0.120f, 0.290f),
+                WidgetLayout("media", 0.255f, 0.345f, 0.440f, 0.300f),
+                WidgetLayout("nav", 0.715f, 0.345f, 0.270f, 0.300f),
+                WidgetLayout("shortcuts", 0.255f, 0.670f, 0.350f, 0.290f),
+                WidgetLayout("voice", 0.625f, 0.670f, 0.160f, 0.290f),
+                WidgetLayout("apps", 0.805f, 0.670f, 0.180f, 0.290f)
             )
         }
     }
@@ -184,7 +184,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     }
 
     private fun loadLayout(desktopIndex: Int): MutableList<WidgetLayout> {
-        val raw = prefs.getString(layoutKey(desktopIndex), null) ?: return defaultLayout(desktopIndex)
+        val raw = prefs.getString(layoutKey(desktopIndex), null) ?: return defaultLayout(desktopIndex).also { layouts = it; normalizeLayout() }
         return try {
             val array = JSONArray(raw)
             val result = mutableListOf<WidgetLayout>()
@@ -194,11 +194,14 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 if (WIDGETS.none { it.id == id } || result.any { it.id == id }) continue
                 val l = WidgetLayout(id, o.optDouble("x", 0.1).toFloat(), o.optDouble("y", 0.1).toFloat(),
                     o.optDouble("w", 0.25).toFloat(), o.optDouble("h", 0.3).toFloat())
-                clampLayout(l, bounds = false)
+                clampLayout(l)
                 result.add(l)
             }
-            result.ifEmpty { defaultLayout(desktopIndex) }
-        } catch (_: Exception) { defaultLayout(desktopIndex) }
+            val out = result.ifEmpty { defaultLayout(desktopIndex) }.toMutableList()
+            layouts = out
+            normalizeLayout()
+            layouts
+        } catch (_: Exception) { defaultLayout(desktopIndex).also { layouts = it; normalizeLayout() } }
     }
 
     fun saveLayout() {
@@ -213,13 +216,74 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         prefs.edit().putString(layoutKey(desktop), array.toString()).apply()
     }
 
+    private val outerMargin = 0.012f
+    private val gap = 0.012f
+    private val snapStep = 0.005f
+
+    private fun snap(v: Float): Float = (round(v / snapStep) * snapStep).coerceIn(0f, 1f)
+
     private fun clampLayout(l: WidgetLayout, bounds: Boolean = true) {
         val spec = widgetSpec(l.id)
-        l.w = l.w.coerceIn(spec.minW, 1f)
-        l.h = l.h.coerceIn(spec.minH, 1f)
-        l.x = l.x.coerceIn(0f, (1f - l.w).coerceAtLeast(0f))
-        l.y = l.y.coerceIn(0f, (1f - l.h).coerceAtLeast(0f))
-        if (!bounds) { l.x = l.x.coerceIn(0f, 0.99f); l.y = l.y.coerceIn(0f, 0.99f) }
+        val maxW = (1f - outerMargin * 2).coerceAtLeast(spec.minW)
+        val maxH = (1f - outerMargin * 2).coerceAtLeast(spec.minH)
+        l.w = l.w.coerceIn(spec.minW, maxW)
+        l.h = l.h.coerceIn(spec.minH, maxH)
+        l.x = l.x.coerceIn(outerMargin, (1f - outerMargin - l.w).coerceAtLeast(outerMargin))
+        l.y = l.y.coerceIn(outerMargin, (1f - outerMargin - l.h).coerceAtLeast(outerMargin))
+        if (!bounds) { l.x = l.x.coerceIn(outerMargin, 0.99f); l.y = l.y.coerceIn(outerMargin, 0.99f) }
+    }
+
+    private fun overlaps(a: WidgetLayout, b: WidgetLayout): Boolean {
+        val ax2 = a.x + a.w; val ay2 = a.y + a.h
+        val bx2 = b.x + b.w; val by2 = b.y + b.h
+        return a.x < bx2 - 0.001f && ax2 > b.x + 0.001f && a.y < by2 - 0.001f && ay2 > b.y + 0.001f
+    }
+
+    private fun collides(candidate: WidgetLayout, exceptId: String): Boolean =
+        layouts.any { it.id != exceptId && overlaps(candidate, it) }
+
+    private fun resolvePosition(moving: WidgetLayout) {
+        clampLayout(moving)
+        moving.x = snap(moving.x); moving.y = snap(moving.y); clampLayout(moving)
+        if (!collides(moving, moving.id)) return
+        val baseX = moving.x; val baseY = moving.y
+        var best: Pair<Float, Float>? = null
+        var bestDist = Float.MAX_VALUE
+        val step = 0.01f
+        var r = step
+        while (r <= 0.8f && best == null) {
+            var k = -r
+            while (k <= r) {
+                val candidates = listOf(
+                    baseX + k to baseY - r, baseX + k to baseY + r,
+                    baseX - r to baseY + k, baseX + r to baseY + k
+                )
+                for ((cx, cy) in candidates) {
+                    val t = moving.copy(x = cx, y = cy)
+                    clampLayout(t)
+                    if (!collides(t, moving.id)) {
+                        val d = hypot((t.x - baseX).toDouble(), (t.y - baseY).toDouble()).toFloat()
+                        if (d < bestDist) { bestDist = d; best = t.x to t.y }
+                    }
+                }
+                k += step
+            }
+            r += step
+        }
+        val b = best
+        if (b != null) { moving.x = b.first; moving.y = b.second; clampLayout(moving) }
+    }
+
+    private fun normalizeLayout() {
+        // asegurar que ningún layout guardado quede fuera/pisado
+        layouts.forEach { clampLayout(it) }
+        for (i in layouts.indices) {
+            val l = layouts[i]
+            val others = layouts.toMutableList()
+            layouts = others
+            if (collides(l, l.id)) resolvePosition(l)
+        }
+        layouts.forEach { clampLayout(it) }
     }
 
     fun currentLayouts(): List<WidgetLayout> = layouts
@@ -233,10 +297,21 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun addWidget(id: String) {
         if (layouts.any { it.id == id }) return
         val spec = widgetSpec(id)
-        val n = layouts.size
-        val x = ((0.5f - spec.defW / 2f) + (n % 4) * 0.035f).coerceIn(0f, 1f - spec.defW)
-        val y = ((0.5f - spec.defH / 2f) + (n % 4) * 0.035f).coerceIn(0f, 1f - spec.defH)
-        layouts.add(WidgetLayout(id, x, y, spec.defW, spec.defH))
+        val candidate = WidgetLayout(id, outerMargin, outerMargin, spec.defW, spec.defH)
+        clampLayout(candidate)
+        var placed = false
+        var y = outerMargin
+        while (y <= 1f - outerMargin - candidate.h + 0.001f && !placed) {
+            var x = outerMargin
+            while (x <= 1f - outerMargin - candidate.w + 0.001f) {
+                candidate.x = snap(x); candidate.y = snap(y); clampLayout(candidate)
+                if (!collides(candidate, id)) { placed = true; break }
+                x += 0.02f
+            }
+            if (!placed) y += 0.02f
+        }
+        if (!placed) { candidate.x = outerMargin; candidate.y = outerMargin; clampLayout(candidate); resolvePosition(candidate) }
+        layouts.add(candidate.copy())
         saveLayout()
         reloadWidgets()
     }
@@ -250,8 +325,11 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun resizeWidget(id: String, deltaW: Float, deltaH: Float) {
         val l = layouts.firstOrNull { it.id == id } ?: return
         val spec = widgetSpec(id)
-        l.w = (l.w + deltaW).coerceIn(spec.minW, 1f - l.x)
-        l.h = (l.h + deltaH).coerceIn(spec.minH, 1f - l.y)
+        val before = l.copy()
+        l.w = (l.w + deltaW).coerceIn(spec.minW, 1f - outerMargin - l.x)
+        l.h = (l.h + deltaH).coerceIn(spec.minH, 1f - outerMargin - l.y)
+        clampLayout(l)
+        if (collides(l, id)) { l.w = before.w; l.h = before.h }
         saveLayout()
         reloadWidgets()
     }
@@ -259,8 +337,11 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     fun scaleWidget(id: String, factor: Float) {
         val l = layouts.firstOrNull { it.id == id } ?: return
         val spec = widgetSpec(id)
-        l.w = (l.w * factor).coerceIn(spec.minW, 1f - l.x)
-        l.h = (l.h * factor).coerceIn(spec.minH, 1f - l.y)
+        val before = l.copy()
+        l.w = (l.w * factor).coerceIn(spec.minW, 1f - outerMargin - l.x)
+        l.h = (l.h * factor).coerceIn(spec.minH, 1f - outerMargin - l.y)
+        clampLayout(l)
+        if (collides(l, id)) { l.w = before.w; l.h = before.h }
         saveLayout()
         reloadWidgets()
     }
@@ -332,6 +413,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             orientation = LinearLayout.VERTICAL
             setPadding(padX, padY, padX, padY)
             background = host.cardBackground(theme, opacity, editMode)
+            elevation = host.dpF(6f)
             clipChildren = true
             setOnClickListener { onClick() }
         }
@@ -379,9 +461,10 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = host.dpF(9f)
-                setColor(if (filled) theme.accent else Color.argb(40, 255, 255, 255))
+                setColor(if (filled) theme.accent else Color.argb(46, 255, 255, 255))
+                setStroke(host.dp(1), Color.argb(60, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
             }
-            setPadding(host.dp(6), host.dp(4), host.dp(6), host.dp(4))
+            setPadding(host.dp(8), host.dp(5), host.dp(8), host.dp(5))
             setOnClickListener { onClick() }
         }
 
@@ -394,6 +477,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(if (filled) theme.accent else Color.argb(46, 255, 255, 255))
+                setStroke(host.dp(1), if (filled) Color.argb(180, 255, 255, 255)
+                    else Color.argb(55, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
             }
             setOnClickListener { onClick() }
         }
@@ -919,12 +1004,14 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 if (dragging) {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
-                    val nx = (base.x + dx / width).coerceIn(0f, (1f - l.w).coerceAtLeast(0f))
-                    val ny = (base.y + dy / height).coerceIn(0f, (1f - l.h).coerceAtLeast(0f))
+                    val nx = snap((base.x + dx / width).coerceIn(outerMargin, (1f - outerMargin - l.w).coerceAtLeast(outerMargin)))
+                    val ny = snap((base.y + dy / height).coerceIn(outerMargin, (1f - outerMargin - l.h).coerceAtLeast(outerMargin)))
                     if (nx != l.x || ny != l.y) {
+                        val prevX = l.x; val prevY = l.y
                         l.x = nx; l.y = ny
-                        applyLayoutParams(v, l)
-                        activeDirty = true
+                        // no permitir solape: solo mover si la posición está libre
+                        if (collides(l, l.id)) { l.x = prevX; l.y = prevY }
+                        else { applyLayoutParams(v, l); activeDirty = true }
                     }
                 } else if (hypot((event.rawX - downRawX).toDouble(), (event.rawY - downRawY).toDouble()) > touchSlop) {
                     dragging = true
@@ -932,7 +1019,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                     downRawX = event.rawX
                     downRawY = event.rawY
                     v.bringToFront()
-                    v.alpha = 0.90f
+                    v.alpha = 0.92f
+                    v.elevation = host.dpF(10f)
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> { }
@@ -940,11 +1028,11 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 val l = activeLayout
                 val v = activeView
                 if (activeDirty && l != null && v != null) {
-                    clampLayout(l)
+                    resolvePosition(l)
                     saveLayout()
                     rebuildWidgetView(v, l)
                 }
-                activeView?.alpha = 1f
+                if (v != null) { v.alpha = 1f; v.elevation = host.dpF(6f) }
                 activeView = null
                 activeLayout = null
                 dragBase = null
@@ -966,6 +1054,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         if (index < 0) return
         val binding = createWidget(layout, w, h)
         val nv = binding.view
+        nv.elevation = host.dpF(6f)
         val lp = FrameLayout.LayoutParams(w, h).apply {
             leftMargin = (layout.x * width).toInt()
             topMargin = (layout.y * height).toInt()

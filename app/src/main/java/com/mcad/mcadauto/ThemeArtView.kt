@@ -76,6 +76,18 @@ class ThemeArtView(context: Context) : View(context) {
 
     // ------------------------------------------------------------------ utilidades
 
+    private fun radialGlow(canvas: Canvas, x: Float, y: Float, radius: Float, color: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = RadialGradient(x, y, radius, color, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        canvas.drawCircle(x, y, radius, p)
+    }
+
+    private fun vignette(canvas: Canvas) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = RadialGradient(500f, 280f, 660f, Color.TRANSPARENT, Color.argb(95, 0, 0, 0), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, 1000f, 600f, p)
+    }
+
     private fun fill(p: Paint, color: Int) { p.style = Paint.Style.FILL; p.color = color; p.shader = null }
     private fun line(p: Paint, color: Int, width: Float) {
         p.style = Paint.Style.STROKE; p.color = color; p.strokeWidth = width; p.shader = null
@@ -91,9 +103,11 @@ class ThemeArtView(context: Context) : View(context) {
             intArrayOf(Color.rgb(16, 22, 28), Color.rgb(10, 14, 18)), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, 1000f, 600f, p)
         p.shader = null
-        // soft green/blue glows
-        fill(p, Color.argb(40, 90, 200, 150)); canvas.drawCircle(180f, 420f, 220f, p)
-        fill(p, Color.argb(35, 100, 160, 255)); canvas.drawCircle(820f, 160f, 260f, p)
+        // luz ambiental multicapa y viñeta cinematográfica
+        radialGlow(canvas, 180f, 420f, 300f, Color.argb(55, 70, 210, 160))
+        radialGlow(canvas, 820f, 160f, 340f, Color.argb(52, 90, 160, 255))
+        radialGlow(canvas, 520f, 560f, 280f, Color.argb(30, 140, 180, 248))
+        vignette(canvas)
         // road lanes
         line(p, Color.argb(45, 255, 255, 255), 3f)
         for (i in -2..10) {
@@ -148,8 +162,10 @@ class ThemeArtView(context: Context) : View(context) {
         // minimal grid
         line(p, Color.argb(18, 255, 255, 255), 1f)
         for (x in 0..1000 step 100) canvas.drawLine(x.toFloat(), 500f, x.toFloat(), 600f, p)
-        // center glow
-        fill(p, Color.argb(18, 232, 33, 39)); canvas.drawCircle(500f, 260f, 260f, p)
+        // luz ambiental premium + viñeta
+        radialGlow(canvas, 500f, 250f, 360f, Color.argb(42, 232, 33, 39))
+        radialGlow(canvas, 120f, 520f, 260f, Color.argb(24, 120, 130, 150))
+        vignette(canvas)
     }
     // ------------------------------------------------------------------ 1. Simpsons (cartoon original)
 

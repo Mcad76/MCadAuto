@@ -29,13 +29,16 @@ class VoskWakeService : Service() {
     private var worker: Thread? = null
     private var wakePhrase = "hola coche"
     private var armed = false
+    private var directCommand = false
     private var armedAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        directCommand = intent?.getBooleanExtra(EXTRA_DIRECT, false) == true
         wakePhrase = normalizeSpeech(intent?.getStringExtra(EXTRA_WAKE) ?: getSharedPreferences(PREFS_MAIN, MODE_PRIVATE).getString("wake_phrase", "Hola, coche") ?: "Hola, coche")
+        if (directCommand) { armed = true; armedAt = SystemClock.uptimeMillis() }
         val modelPath = getSharedPreferences(PREFS_VOICE, MODE_PRIVATE).getString("model_path", null)
         if (modelPath.isNullOrBlank() || !File(modelPath, "conf").exists()) {
             sendStatus("Falta el modelo Vosk español. Impórtalo desde Voz.")
@@ -136,6 +139,7 @@ class VoskWakeService : Service() {
         }
         armed = false
         sendCommand(command)
+        if (directCommand) stopSelf()
     }
 
     private fun sendCommand(command: String) {
@@ -174,6 +178,7 @@ class VoskWakeService : Service() {
         const val ACTION_COMMAND = "com.mcad.mcadauto.voice.COMMAND"
         const val ACTION_STATUS = "com.mcad.mcadauto.voice.STATUS"
         const val EXTRA_WAKE = "wake_phrase"
+        const val EXTRA_DIRECT = "direct_command"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         private const val CHANNEL = "mcad_carlauncher_voice"

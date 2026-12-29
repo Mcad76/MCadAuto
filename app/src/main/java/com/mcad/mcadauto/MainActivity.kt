@@ -363,20 +363,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         brand.addView(TextView(this).apply {
+            text = "◈"
+            setTextSizePx(dpF(20f))
+            setTextColor(theme.accent)
+            setPadding(0, 0, dp(8), 0)
+        })
+        val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandText.addView(TextView(this).apply {
             text = "MCADAUTO"
-            setTextSizePx(dpF(15f))
-            letterSpacing = 0.12f
+            setTextSizePx(dpF(16f))
+            letterSpacing = 0.14f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         })
-        brand.addView(TextView(this).apply {
+        brandText.addView(TextView(this).apply {
             text = "${theme.name.uppercase(Locale("es", "ES"))} · ${desktopName(desktopIndex).uppercase(Locale("es", "ES"))}"
             setTextSizePx(dpF(9f))
             letterSpacing = 0.18f
             setTextColor(theme.accentSoft)
         })
+        brand.addView(brandText)
         topRow.addView(brand, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topRow.addView(headerIcon("✎", editMode) { applyEditMode(!editMode) },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(6) })
@@ -384,9 +392,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
         headerClock = TextView(this).apply {
             text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            setTextSizePx(dpF(22f))
+            setTextSizePx(dpF(24f))
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.04f
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+            background = roundedDrawable(Color.argb(90, 255, 255, 255), dpF(14f), dp(1),
+                Color.argb(60, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)))
         }
         topRow.addView(headerClock)
         header.addView(topRow)
@@ -477,10 +489,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(if (active) theme.onAccent else theme.text)
             typeface = Typeface.DEFAULT_BOLD
             background = roundedDrawable(
-                if (active) theme.accent else Color.argb(50, 255, 255, 255),
-                dpF(12f), dp(1),
-                Color.argb(90, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent))
+                if (active) theme.accent else Color.argb(46, 255, 255, 255),
+                dpF(20f), dp(1),
+                if (active) Color.argb(200, 255, 255, 255)
+                else Color.argb(85, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent))
             )
+            elevation = dpF(3f)
             setOnClickListener { onClick() }
         }
 
@@ -556,7 +570,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         render()
         setStatus(
-            if (enabled) "Modo edición: arrastra o pellizca los widgets; mantén pulsado para más opciones"
+            if (enabled) "Modo edición: arrastra para mover, pellizca para redimensionar; sin solapes"
             else "Escritorio ${desktopName(desktopIndex)} guardado"
         )
     }
@@ -674,12 +688,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     fun openMusic() = openPage(2)
 
     fun startVoice() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            say("El reconocimiento de voz de Android no está disponible en este dispositivo")
-            return
-        }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 501)
+            return
+        }
+        // Algunos equipos (radios chinas) no traen servicio de reconocimiento Android/Google.
+        // En ese caso se usa automáticamente Vosk offline (modelo incluido en la app).
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            startOfflineVoiceFallback()
             return
         }
         if (voiceListening) {
@@ -707,7 +723,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (e: Exception) {
             voiceListening = false
             discardSpeechRecognizer()
-            setStatus("Error de voz: ${e.localizedMessage}")
+            // Fallback automático a Vosk si el servicio Android falla en este dispositivo.
+            startOfflineVoiceFallback("Error de voz Android (${e.localizedMessage}); usando modo offline.")
+        }
+    }
+
+    private fun startOfflineVoiceFallback(reason: String? = null) {
+        val model = voicePrefs().getString("model_path", null)
+        if (model.isNullOrBlank() || !File(model, "conf").exists()) {
+            ensureBundledVoskModel()
+            val msg = (reason?.let { "$it " } ?: "") +
+                "El reconocimiento de voz de Android no está disponible en este dispositivo. " +
+                "Instalando/esperando modelo Vosk offline incluido; vuelve a pulsar voz en unos segundos."
+            statusOrToast(msg)
+            return
+        }
+        reason?.let { statusOrToast(it) }
+        val intent = Intent(this, VoskWakeService::class.java)
+            .putExtra(VoskWakeService.EXTRA_WAKE, prefs.getString("wake_phrase", "Hola, coche"))
+            .putExtra(VoskWakeService.EXTRA_DIRECT, true)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            setStatus("Escuchando comando (Vosk offline)…")
+        } catch (e: Exception) {
+            statusOrToast("No se pudo iniciar la voz offline: ${e.localizedMessage}")
         }
     }
 
@@ -1318,14 +1357,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addRow("OPACIDAD PANELES" to { openOpacitySettings() }, "CLIMA" to { openWeatherSettings() })
         addRow(
             "APPS FAVORITAS" to { chooseFavoriteApps() },
-            "ESCRITORIOS Y WIDGETS" to {
+            "MOVER WIDGETS" to {
                 page = 0
                 editMode = true
                 prefs.edit().putInt("page", 0).apply()
                 render()
-                setStatus("Modo edición activado")
+                setStatus("Arrastra los widgets para colocarlos donde quieras; pellizca para cambiar su tamaño")
             }
         )
+        addCard("Posición libre de widgets", "En «Mover widgets» puedes arrastrar cada tarjeta libremente por el escritorio, pellizcarla para agrandarla o reducirla y elegir qué widgets mostrar. Los widgets se ajustan a la posición libre más cercana para no pisarse entre sí, y la disposición se guarda por separado en cada uno de los 3 escritorios.")
         addButton("RESTABLECER LOS 3 ESCRITORIOS") {
             prefs.edit().remove(HomeCanvasView.layoutKey(0)).remove(HomeCanvasView.layoutKey(1))
                 .remove(HomeCanvasView.layoutKey(2)).apply()
