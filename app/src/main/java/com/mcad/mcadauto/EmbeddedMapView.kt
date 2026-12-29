@@ -3,6 +3,7 @@ package com.mcad.mcadauto
 import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import org.osmdroid.config.Configuration
@@ -25,7 +26,7 @@ class EmbeddedMapView(context: Context, private val host: MainActivity) : FrameL
         setBackgroundColor(Color.rgb(32, 46, 42))
         runCatching {
             Configuration.getInstance().userAgentValue = context.packageName
-            val view = MapView(context, 256).apply {
+            val view = MapView(context).apply {
                 setMultiTouchControls(false)
                 setBuiltInZoomControls(false)
                 isClickable = false
@@ -49,7 +50,7 @@ class EmbeddedMapView(context: Context, private val host: MainActivity) : FrameL
                 title = "Posición GPS"
             }
             view.overlayManager.add(marker)
-            addView(view, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             map = view
             available = true
         }.onFailure { error ->
@@ -59,7 +60,7 @@ class EmbeddedMapView(context: Context, private val host: MainActivity) : FrameL
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setPadding(16, 16, 16, 16)
-            }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
     }
 
