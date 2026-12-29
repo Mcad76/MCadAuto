@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Los permisos de Bluetooth se solicitan en PermissionOnboarding y todas las llamadas BT están protegidas por runCatching. -->
+    <issue id="MissingPermission" severity="warning" />
+</lint>

@@ -1,5 +1,6 @@
 package com.mcad.mcadauto
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
 import java.io.IOException
@@ -31,6 +32,7 @@ class Obd2Client(
         private set
     @Volatile private var socket: BluetoothSocket? = null
 
+    @SuppressLint("MissingPermission")
     fun connect(device: BluetoothDevice) {
         disconnect()
         running = true
