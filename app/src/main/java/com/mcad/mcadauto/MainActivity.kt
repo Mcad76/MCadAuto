@@ -945,7 +945,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     fun speedAndSource(): Pair<Float?, String> {
         val gps = telemetry.speedKmh.takeIf { telemetry.hasRecentFix }
-        val obd = obdReading.speedKmh.toFloat().takeIf { obdConnected }
+        val obd = obdReading.speedKmh?.toFloat()?.takeIf { obdConnected }
         return when (prefs.getString("speed_source", "auto")) {
             "gps" -> gps to "GPS"
             "obd" -> obd to "OBD"
