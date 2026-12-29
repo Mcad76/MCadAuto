@@ -38,7 +38,7 @@ class VoskWakeService : Service() {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         directCommand = intent?.getBooleanExtra(EXTRA_DIRECT, false) == true
         wakePhrase = normalizeSpeech(intent?.getStringExtra(EXTRA_WAKE) ?: getSharedPreferences(PREFS_MAIN, MODE_PRIVATE).getString("wake_phrase", "Hola, coche") ?: "Hola, coche")
-        if (directCommand) { armed = true; armedAt = SystemClock.uptimeMillis() }
+        if (directCommand) { armed = true; armedAt = SystemClock.uptimeMillis(); sendStatus("Escuchando comando (Vosk offline)…") }
         val modelPath = getSharedPreferences(PREFS_VOICE, MODE_PRIVATE).getString("model_path", null)
         if (modelPath.isNullOrBlank() || !File(modelPath, "conf").exists()) {
             sendStatus("Falta el modelo Vosk español. Impórtalo desde Voz.")
@@ -60,11 +60,28 @@ class VoskWakeService : Service() {
             recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 4096))
             if (recorder?.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("No se pudo abrir el micrófono")
             recorder?.startRecording()
-            sendStatus("Escuchando frase de activación: $wakePhrase")
+            if (!directCommand) sendStatus("Escuchando frase de activación: $wakePhrase")
             val buffer = ByteArray(4096)
+            var lastLevelAt = 0L
             while (running.get()) {
                 val count = recorder?.read(buffer, 0, buffer.size) ?: -1
                 if (count > 0) {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastLevelAt > 100L) {
+                        lastLevelAt = now
+                        var sum = 0L
+                        var samples = 0
+                        var i = 0
+                        while (i + 1 < count) {
+                            val v = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
+                            sum += v.toLong() * v.toLong()
+                            samples++
+                            i += 2
+                        }
+                        val rms = if (samples > 0) kotlin.math.sqrt(sum.toDouble() / samples).toFloat() / 8000f else 0f
+                        val remaining = if (directCommand) (DIRECT_TIMEOUT_MS - (now - armedAt)).coerceAtLeast(0L) else 0L
+                        sendLevel(rms.coerceIn(0f, 1f), remaining)
+                    }
                     val ended = recognizer?.acceptWaveForm(buffer, count) == true
                     if (ended) {
                         val text = normalizeSpeech(VoiceCommands.normalize(JSONObject(recognizer?.result ?: "{}").optString("text")))
@@ -73,7 +90,12 @@ class VoskWakeService : Service() {
                         val partial = normalizeSpeech(VoiceCommands.normalize(JSONObject(recognizer?.partialResult ?: "{}").optString("partial")))
                         consumePartial(partial)
                     }
-                    if (armed && SystemClock.uptimeMillis() - armedAt > ARM_TIMEOUT_MS) {
+                    val elapsed = SystemClock.uptimeMillis() - armedAt
+                    if (directCommand && armed && elapsed > DIRECT_TIMEOUT_MS) {
+                        armed = false
+                        sendStatus("Tiempo agotado. Vuelve a pulsar el botón de voz.")
+                        running.set(false)
+                    } else if (armed && elapsed > ARM_TIMEOUT_MS) {
                         armed = false
                         sendStatus("Tiempo de espera agotado. Di la frase de activación para empezar.")
                     }
@@ -154,6 +176,12 @@ class VoskWakeService : Service() {
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, message))
     }
 
+    private fun sendLevel(rms: Float, remainingMs: Long) {
+        sendBroadcast(Intent(ACTION_LEVEL).setPackage(packageName)
+            .putExtra(EXTRA_LEVEL, rms)
+            .putExtra(EXTRA_REMAINING, remainingMs))
+    }
+
     private fun notification(message: String): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "Asistente de voz", NotificationManager.IMPORTANCE_LOW))
@@ -178,12 +206,16 @@ class VoskWakeService : Service() {
         const val ACTION_STOP = "com.mcad.mcadauto.voice.STOP"
         const val ACTION_COMMAND = "com.mcad.mcadauto.voice.COMMAND"
         const val ACTION_STATUS = "com.mcad.mcadauto.voice.STATUS"
+        const val ACTION_LEVEL = "com.mcad.mcadauto.voice.LEVEL"
         const val EXTRA_WAKE = "wake_phrase"
         const val EXTRA_DIRECT = "direct_command"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
+        const val EXTRA_LEVEL = "level"
+        const val EXTRA_REMAINING = "remaining"
         private const val CHANNEL = "mcad_carlauncher_voice"
         private const val NOTIFICATION_ID = 4401
         private const val ARM_TIMEOUT_MS = 9000L
+        private const val DIRECT_TIMEOUT_MS = 9000L
     }
 }

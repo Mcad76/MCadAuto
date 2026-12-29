@@ -35,6 +35,7 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
     private lateinit var mediaText: TextView
     private lateinit var gearViews: List<TextView>
     private lateinit var statusText: TextView
+    private var embeddedMap: EmbeddedMapView? = null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var leftPanelW = 0
@@ -143,8 +144,13 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
 
         main.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 32f).apply { marginEnd = host.dp(6) })
 
-        // Derecha: panel del mapa con instrucción flotante
+        // Derecha: mapa real embebido (osmdroid) con instrucción flotante
         val right = FrameLayout(context)
+        if (host.prefs.getBoolean("tesla_real_map", true)) {
+            val realMap = EmbeddedMapView(context, host)
+            embeddedMap = realMap
+            right.addView(realMap, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         val navCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -182,21 +188,26 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
             setBackgroundColor(Color.rgb(24, 24, 26))
             weightSum = 8f
         }
-        val items = listOf(
-            Triple("◈", "Coche") { host.openVehicle() },
-            Triple("❄", "Clima") { host.openWeatherSettings() },
-            Triple("➤", "Nav") { host.openMaps() },
-            Triple("♫", "Música") { host.openMusic() },
-            Triple("📞", "Tel") { host.openDialer() },
-            Triple("⬡", "ZLink") { host.launchZLink() },
-            Triple("◉", "Voz") { host.startVoice() },
-            Triple("⚙", "Ajustes") { host.openPage(5) }
+        val allItems = linkedMapOf<String, Triple<String, String, () -> Unit>>(
+            "car" to Triple("◈", "Coche") { host.openVehicle() },
+            "climate" to Triple("❄", "Clima") { host.openWeatherSettings() },
+            "nav" to Triple("➤", "Nav") { host.openMaps() },
+            "media" to Triple("♫", "Música") { host.openMusic() },
+            "phone" to Triple("📞", "Tel") { host.openDialer() },
+            "zlink" to Triple("⬡", "ZLink") { host.launchZLink() },
+            "voice" to Triple("◉", "Voz") { host.startVoice() },
+            "settings" to Triple("⚙", "Ajustes") { host.openPage(5) }
         )
-        items.forEach { (ic, cap, action) ->
+        val saved = host.prefs.getString("tesla_dock_items", allItems.keys.joinToString(",")).orEmpty()
+            .split(",").filter { it in allItems }
+        val keys = saved.ifEmpty { allItems.keys.toList() }
+        dock.weightSum = keys.size.toFloat()
+        keys.forEach { key ->
+            val (ic, cap, action) = allItems[key] ?: return@forEach
             val b = button(ic, cap, action)
-            if (cap == "Coche" || cap == "ZLink") {
+            if (key == "car" || key == "zlink") {
                 b.background = roundedDrawable(Color.rgb(42, 42, 46), host.dpF(12f), host.dp(1),
-                    if (cap == "ZLink") accent else Color.rgb(70, 70, 76))
+                    if (key == "zlink") accent else Color.rgb(70, 70, 76))
             }
             dock.addView(b, LinearLayout.LayoutParams(0, host.dp(54), 1f).apply { marginEnd = host.dp(3) })
         }
@@ -319,6 +330,7 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
     fun refreshDynamic() {
         val (speed, source) = host.speedAndSource()
         speedText.text = if (speed == null) "--" else speed.toInt().toString()
+        speedText.setTextColor(if (host.isSpeeding()) Color.rgb(255, 86, 86) else textMain)
         val bat = host.batteryStatus()
         batteryText.text = if (bat.level >= 0) "${bat.level}% 🔋" else "🔋"
         gearViews.forEachIndexed { idx, tv ->
@@ -334,6 +346,7 @@ class TeslaHomeView(context: Context, private val host: MainActivity) : FrameLay
         val m = host.mediaStatus()
         mediaText.text = "${m.title} · ${m.artist}"
         statusText.text = "MCadAuto · ${host.theme.name} · $source"
+        embeddedMap?.setLocation(host.telemetry.latitude, host.telemetry.longitude)
         invalidate()
     }
 }

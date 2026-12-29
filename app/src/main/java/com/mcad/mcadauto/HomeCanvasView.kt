@@ -19,6 +19,8 @@ import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.util.TypedValue
+import androidx.core.widget.TextViewCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -48,7 +50,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             WidgetSpec("battery", "Batería", "Nivel de batería del equipo", 0.09f, 0.12f, 0.13f, 0.30f),
             WidgetSpec("shortcuts", "Accesos rápidos", "Navegar, música, voz, apps, coche, ajustes", 0.16f, 0.16f, 0.30f, 0.30f),
             WidgetSpec("voice", "Asistente de voz", "Botón grande para hablar", 0.10f, 0.14f, 0.16f, 0.30f),
-            WidgetSpec("maintenance", "Mantenimiento", "Próxima revisión y kilometraje", 0.11f, 0.14f, 0.20f, 0.28f)
+            WidgetSpec("maintenance", "Mantenimiento", "Próxima revisión y kilometraje", 0.11f, 0.14f, 0.20f, 0.28f),
+            WidgetSpec("map", "Mapa embebido", "Cartografía osmdroid online o MBTiles offline", 0.16f, 0.18f, 0.29f, 0.30f)
         )
 
         fun widgetSpec(id: String): WidgetSpec = WIDGETS.firstOrNull { it.id == id } ?: WIDGETS.first()
@@ -60,7 +63,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 WidgetLayout("apps", 0.470f, 0.030f, 0.290f, 0.610f),
                 WidgetLayout("clock", 0.780f, 0.030f, 0.200f, 0.290f),
                 WidgetLayout("weather", 0.780f, 0.340f, 0.200f, 0.300f),
-                WidgetLayout("voice", 0.470f, 0.660f, 0.510f, 0.300f)
+                WidgetLayout("map", 0.470f, 0.660f, 0.290f, 0.300f),
+                WidgetLayout("voice", 0.780f, 0.660f, 0.200f, 0.300f)
             )
             2 -> mutableListOf(
                 WidgetLayout("speedometer", 0.020f, 0.030f, 0.250f, 0.930f),
@@ -92,6 +96,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
 
     private val bgView = ThemeArtView(host)
     private val dots = DesktopDotsView(host)
+    private val editorOverlay = WidgetEditorOverlay(host)
     private val views = LinkedHashMap<String, View>()
     private val bindings = LinkedHashMap<String, Binding>()
     private var layouts = mutableListOf<WidgetLayout>()
@@ -107,6 +112,8 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
     private var dragging = false
     private var pinching = false
     private var suppressDrag = false
+    private var resizingCorner: Int? = null
+    private var resizeBase: WidgetLayout? = null
     private var activeDirty = false
     private var downRawX = 0f
     private var downRawY = 0f
@@ -133,10 +140,18 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             val v = activeView ?: return true
             scaleCum *= detector.scaleFactor
             val spec = widgetSpec(l.id)
-            l.w = (base.w * scaleCum).coerceAtLeast(spec.minW).coerceAtMost(1f - l.x)
-            l.h = (base.h * scaleCum).coerceAtLeast(spec.minH).coerceAtMost(1f - l.y)
-            activeDirty = true
-            applyLayoutParams(v, l)
+            val candidate = l.copy(
+                w = (base.w * scaleCum).coerceAtLeast(spec.minW).coerceAtMost(1f - l.x - outerMargin),
+                h = (base.h * scaleCum).coerceAtLeast(spec.minH).coerceAtMost(1f - l.y - outerMargin)
+            )
+            val free = !WidgetLayoutEngine.collides(candidate, layouts.filter { it.id != l.id })
+            editorOverlay.collision = !free
+            if (free) {
+                l.w = candidate.w
+                l.h = candidate.h
+                activeDirty = true
+                applyLayoutParams(v, l)
+            }
             return true
         }
 
@@ -165,12 +180,16 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         clipChildren = true
         bgView.theme = theme
         bgView.photo = host.wallpaperBitmap
+        bgView.dayMode = LauncherThemes.isDayMode(prefs)
         addView(bgView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         dots.isClickable = false
         addView(dots, FrameLayout.LayoutParams(host.dp(86), host.dp(22)).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             bottomMargin = host.dp(1)
         })
+        editorOverlay.isClickable = false
+        addView(editorOverlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        editorOverlay.visibility = GONE
         desktop = host.desktopIndex.coerceIn(0, 2)
         layouts = loadLayout(desktop)
     }
@@ -310,6 +329,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         if (width <= 0 || height <= 0) return
         activeView = null
         activeLayout = null
+        views.values.filterIsInstance<EmbeddedMapView>().forEach { runCatching { it.destroy() } }
         views.keys.toList().forEach { id -> views[id]?.let { removeView(it) } }
         views.clear()
         bindings.clear()
@@ -333,7 +353,12 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         }
         dots.active = desktop
         dots.visibility = if (editMode) View.GONE else View.VISIBLE
+        editorOverlay.layouts = layouts
+        editorOverlay.activeId = null
+        editorOverlay.collision = false
+        editorOverlay.visibility = if (editMode) View.VISIBLE else View.GONE
         dots.bringToFront()
+        editorOverlay.bringToFront()
         refreshDynamic()
     }
 
@@ -352,6 +377,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             "shortcuts" -> buildShortcuts(w, h)
             "voice" -> buildVoice(w, h)
             "maintenance" -> buildMaintenance(w, h)
+            "map" -> buildMap(w, h)
             else -> {
                 val root = widgetRoot(w, h) { }
                 Binding(root) { }
@@ -373,12 +399,29 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         }
     }
 
+    private val responsiveScale: Float
+        get() = when {
+            resources.configuration.screenWidthDp < 1000 -> 0.88f
+            resources.configuration.screenWidthDp >= 1600 -> 1.08f
+            else -> 1f
+        }
+
+    /** Auto-ajusta el texto cuando la tarjeta se reduce de tamaño en pantallas compactas. */
+    private fun TextView.autoFit(minPx: Float, maxPx: Float): TextView {
+        runCatching {
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, minPx.toInt().coerceAtLeast(7), maxPx.toInt().coerceAtLeast(8), 1, TypedValue.COMPLEX_UNIT_PX
+            )
+        }
+        return this
+    }
+
     private fun labelView(text: String, sizePx: Float, color: Int, bold: Boolean = false,
                           gravity: Int = Gravity.START, maxLines: Int = 1): TextView =
         TextView(host).apply {
             this.text = text
             setTextColor(color)
-            setTextSizePx(sizePx)
+            setTextSizePx(sizePx * responsiveScale)
             if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             this.gravity = gravity
             this.maxLines = maxLines
@@ -410,7 +453,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             gravity = Gravity.CENTER
             setTextColor(if (filled) theme.onAccent else theme.accentSoft)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextSizePx(sizePx)
+            setTextSizePx(sizePx * responsiveScale)
             maxLines = 1
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -443,6 +486,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         val root = widgetRoot(w, h) { host.setStatus("Reloj del sistema") }
         headerRow(root, "Reloj", h)
         val timeView = labelView("", min(h * 0.36f, w * 0.27f).coerceAtLeast(host.dpF(14f)), theme.text, bold = true, gravity = Gravity.CENTER)
+            .autoFit(host.dpF(13f), min(h * 0.36f, w * 0.27f))
         val dateView = labelView("", min(h * 0.10f, w * 0.085f).coerceIn(host.dpF(9f), host.dpF(20f)), theme.accentSoft, gravity = Gravity.CENTER)
         root.addView(timeView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(dateView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -469,6 +513,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         root.addView(gauge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return Binding(root) {
             gauge.updateMaxSpeed(prefs.getInt("gauge_max", 240).toFloat())
+            gauge.accent = if (host.isSpeeding()) Color.rgb(255, 86, 86) else theme.accent
             val (speed, source) = host.speedAndSource()
             gauge.update(speed, host.telemetry.satellitesUsed, source)
         }
@@ -480,6 +525,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         val root = widgetRoot(w, h) { host.openPage(2) }
         headerRow(root, "Música", h)
         val titleView = labelView("", min(h * 0.165f, w * 0.085f).coerceIn(host.dpF(12f), host.dpF(30f)), theme.text, bold = true, maxLines = 2)
+            .autoFit(host.dpF(10f), min(h * 0.165f, w * 0.085f))
         titleView.gravity = Gravity.CENTER_VERTICAL
         val artistView = labelView("", min(h * 0.10f, w * 0.055f).coerceIn(host.dpF(9f), host.dpF(16f)), theme.muted, maxLines = 1)
         root.addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -528,6 +574,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         }
         val iconView = labelView("☁", (h * 0.30f).coerceIn(host.dpF(18f), host.dpF(64f)), theme.accent, gravity = Gravity.CENTER)
         val tempView = labelView("--°", min(h * 0.33f, w * 0.25f).coerceIn(host.dpF(16f), host.dpF(64f)), theme.text, bold = true, gravity = Gravity.CENTER)
+            .autoFit(host.dpF(14f), min(h * 0.33f, w * 0.25f))
         body.addView(iconView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.38f))
         body.addView(tempView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.62f))
         root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -870,6 +917,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         val root = widgetRoot(w, h) { host.openMaintenance() }
         headerRow(root, "Mantenimiento", h)
         val title = labelView("", min(h * 0.135f, w * 0.105f).coerceIn(host.dpF(11f), host.dpF(22f)), theme.text, bold = true, gravity = Gravity.CENTER_VERTICAL, maxLines = 1)
+            .autoFit(host.dpF(10f), min(h * 0.135f, w * 0.105f))
         root.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         val line1 = labelView("", (h * 0.095f).coerceIn(host.dpF(9f), host.dpF(15f)), theme.accentSoft, bold = true, gravity = Gravity.CENTER, maxLines = 1)
         val line2 = labelView("", (h * 0.075f).coerceIn(host.dpF(8f), host.dpF(12f)), theme.muted, gravity = Gravity.CENTER, maxLines = 1)
@@ -878,6 +926,25 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
         return Binding(root) {
             val s = host.maintenanceSummary()
             title.text = s.first; line1.text = s.second; line2.text = s.third
+        }
+    }
+
+    // ------------------------------------------------------------------ mapa embebido
+
+    private fun buildMap(w: Int, h: Int): Binding {
+        val root = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(host.dp(4), host.dp(4), host.dp(4), host.dp(4))
+            background = host.cardBackground(theme, opacity, editMode)
+            elevation = host.dpF(6f)
+        }
+        val map = EmbeddedMapView(host, host)
+        val headerH = (h * 0.13f).coerceIn(host.dpF(16f), host.dpF(28f)).toInt()
+        root.addView(map, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val expand = pillButton("AMPLIAR MAPA", (h * 0.07f).coerceIn(host.dpF(8f), host.dpF(12f)), true) { host.openPage(1) }
+        root.addView(expand, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, headerH).apply { topMargin = host.dp(2) })
+        return Binding(root) {
+            map.setLocation(host.telemetry.latitude, host.telemetry.longitude)
         }
     }
 
@@ -940,11 +1007,18 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 activeView = hit?.second
                 activeLayout = hit?.first
                 dragBase = hit?.first?.copy()
+                resizeBase = hit?.first?.copy()
+                editorOverlay.layouts = layouts
+                editorOverlay.activeId = hit?.first?.id
+                editorOverlay.collision = false
+                editorOverlay.invalidate()
+                val corner = editorOverlay.cornerAt(event.x, event.y)
+                resizingCorner = corner
                 scaleBase = null
                 scaleCum = 1f
                 dragging = false
                 pinching = false
-                suppressDrag = false
+                suppressDrag = corner != null
                 activeDirty = false
                 downRawX = event.rawX
                 downRawY = event.rawY
@@ -953,19 +1027,25 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             MotionEvent.ACTION_MOVE -> {
                 val l = activeLayout ?: return true
                 val v = activeView ?: return true
-                if (event.pointerCount >= 2 || pinching || suppressDrag) return true
+                if (event.pointerCount >= 2 || pinching || suppressDrag && resizingCorner == null) return true
+                if (resizingCorner != null) {
+                    applyCornerResize(event)
+                    return true
+                }
                 val base = dragBase ?: return true
                 if (dragging) {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
-                    val nx = snap((base.x + dx / width).coerceIn(outerMargin, (1f - outerMargin - l.w).coerceAtLeast(outerMargin)))
-                    val ny = snap((base.y + dy / height).coerceIn(outerMargin, (1f - outerMargin - l.h).coerceAtLeast(outerMargin)))
+                    val nx = snap(WidgetLayoutEngine.snap(base.x + dx / width, snapStep).coerceIn(outerMargin, (1f - outerMargin - l.w).coerceAtLeast(outerMargin)))
+                    val ny = snap(WidgetLayoutEngine.snap(base.y + dy / height, snapStep).coerceIn(outerMargin, (1f - outerMargin - l.h).coerceAtLeast(outerMargin)))
                     if (nx != l.x || ny != l.y) {
                         val prevX = l.x; val prevY = l.y
                         l.x = nx; l.y = ny
-                        // no permitir solape: solo mover si la posición está libre
-                        if (collides(l, l.id)) { l.x = prevX; l.y = prevY }
+                        val blocked = collides(l, l.id)
+                        editorOverlay.collision = blocked
+                        if (blocked) { l.x = prevX; l.y = prevY }
                         else { applyLayoutParams(v, l); activeDirty = true }
+                        editorOverlay.layouts = layouts
                     }
                 } else if (hypot((event.rawX - downRawX).toDouble(), (event.rawY - downRawY).toDouble()) > touchSlop) {
                     dragging = true
@@ -990,15 +1070,50 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
                 activeView = null
                 activeLayout = null
                 dragBase = null
+                resizeBase = null
+                resizingCorner = null
                 scaleBase = null
                 activeDirty = false
                 dragging = false
                 pinching = false
                 suppressDrag = false
+                editorOverlay.activeId = null
+                editorOverlay.collision = false
+                editorOverlay.layouts = layouts
                 dots.bringToFront()
+                editorOverlay.bringToFront()
             }
         }
         return true
+    }
+
+    private fun applyCornerResize(event: MotionEvent) {
+        val l = activeLayout ?: return
+        val v = activeView ?: return
+        val base = resizeBase ?: return
+        val corner = resizingCorner ?: return
+        val spec = widgetSpec(l.id)
+        val dx = (event.rawX - downRawX) / width
+        val dy = (event.rawY - downRawY) / height
+        var left = base.x
+        var top = base.y
+        var right = base.x + base.w
+        var bottom = base.y + base.h
+        if (corner == 0 || corner == 2) left = snap(left + dx) else right = snap(right + dx)
+        if (corner < 2) top = snap(top + dy) else bottom = snap(bottom + dy)
+        if (corner == 0 || corner == 2) left = left.coerceIn(outerMargin, right - spec.minW)
+        else right = right.coerceIn(left + spec.minW, 1f - outerMargin)
+        if (corner < 2) top = top.coerceIn(outerMargin, bottom - spec.minH)
+        else bottom = bottom.coerceIn(top + spec.minH, 1f - outerMargin)
+        val candidate = l.copy(x = left, y = top, w = right - left, h = bottom - top)
+        val blocked = WidgetLayoutEngine.collides(candidate, layouts.filter { it.id != l.id })
+        editorOverlay.collision = blocked
+        if (!blocked) {
+            l.x = candidate.x; l.y = candidate.y; l.w = candidate.w; l.h = candidate.h
+            activeDirty = true
+            applyLayoutParams(v, l)
+        }
+        editorOverlay.layouts = layouts
     }
 
     private fun rebuildWidgetView(old: View, layout: WidgetLayout) {
@@ -1013,6 +1128,7 @@ class HomeCanvasView(private val host: MainActivity) : FrameLayout(host) {
             leftMargin = (layout.x * width).toInt()
             topMargin = (layout.y * height).toInt()
         }
+        if (old is EmbeddedMapView) runCatching { old.destroy() }
         removeView(old)
         nv.setOnLongClickListener { if (!editMode) { host.showWidgetMenu(layout.id); true } else false }
         addView(nv, index, lp)

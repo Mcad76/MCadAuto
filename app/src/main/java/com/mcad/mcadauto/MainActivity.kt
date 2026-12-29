@@ -101,6 +101,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var mapView: OfflineMapView? = null
     private var navInfoView: TextView? = null
     private var obdDetailView: TextView? = null
+    private var voiceOverlay: VoiceOverlayView? = null
+    private var voiceOverlayActive = false
+    private var obdReconnectAttempts = 0
+    private var obdManualDisconnect = false
+    private val obdReconnect = Runnable {
+        if (obdManualDisconnect || obdConnected) return@Runnable
+        val addr = prefs.getString("obd_adapter_addr", "").orEmpty()
+        if (addr.isBlank() || obdReconnectAttempts >= 3) return@Runnable
+        val adapter = BluetoothAdapter.getDefaultAdapter() ?: return@Runnable
+        if (Build.VERSION.SDK_INT >= 31 && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return@Runnable
+        val device = runCatching { adapter.getRemoteDevice(addr) }.getOrNull() ?: return@Runnable
+        obdReconnectAttempts++
+        setStatus("Reintentando OBD2 ($obdReconnectAttempts/3)…")
+        connectObd2(device)
+    }
+
+    private fun autoReconnectObd2() {
+        if (prefs.getBoolean("obd_auto_reconnect", true) && prefs.getString("obd_adapter_addr", "").orEmpty().isNotBlank()) {
+            obdManualDisconnect = false
+            obdReconnectAttempts = 0
+            mainHandler.post(obdReconnect)
+        }
+    }
+    private val voiceTimeout = Runnable {
+        if (voiceListening) {
+            discardSpeechRecognizer()
+            voiceOverlayActive = false
+            voiceOverlay?.show("Tiempo de espera agotado. Pulsa de nuevo voz.", VoiceOverlayView.State.ERROR)
+            statusOrToast("Tiempo de espera agotado. Vuelve a pulsar voz.")
+        }
+    }
     private var lastWeatherRequestAt = 0L
     private var lastRoadAlert = ""
     private var locationPermissionPending = false
@@ -150,12 +181,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     intent.getStringExtra(VoskWakeService.EXTRA_COMMAND)?.let { handleCommand(it) }
                 VoskWakeService.ACTION_STATUS -> {
                     val message = intent.getStringExtra(VoskWakeService.EXTRA_STATUS) ?: return
-                    if (message.startsWith("Escuchando")) {
-                        if (!continuousListening) { continuousListening = true; homeCanvas?.reloadWidgets() }
-                    } else if (message.contains("detenido")) {
-                        if (continuousListening) { continuousListening = false; homeCanvas?.reloadWidgets() }
+                    if (message.startsWith("Escuchando") && !continuousListening) {
+                        continuousListening = true
+                        homeCanvas?.reloadWidgets()
+                    } else if (message.contains("detenido") && continuousListening) {
+                        continuousListening = false
+                        homeCanvas?.reloadWidgets()
                     }
                     statusOrToast(message)
+                }
+                VoskWakeService.ACTION_LEVEL -> {
+                    val level = intent.getFloatExtra(VoskWakeService.EXTRA_LEVEL, 0f)
+                    val remaining = intent.getLongExtra(VoskWakeService.EXTRA_REMAINING, 0L)
+                    voiceOverlay?.setLevel(level)
+                    voiceOverlay?.setRemaining(remaining)
                 }
             }
         }
@@ -182,15 +221,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         mainHandler.post(ticker)
         requestLocationIfNeeded()
         mainHandler.postDelayed({ PermissionOnboarding.maybeShow(this) }, 1200L)
+        mainHandler.postDelayed({ autoReconnectObd2() }, 1800L)
     }
 
     private fun registerVoiceAndCanReceivers() {
         val voiceFilter = IntentFilter().apply {
             addAction(VoskWakeService.ACTION_COMMAND)
             addAction(VoskWakeService.ACTION_STATUS)
+            addAction(VoskWakeService.ACTION_LEVEL)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(voiceReceiver, voiceFilter, Context.RECEIVER_NOT_EXPORTED)
-        else { @Suppress("DEPRECATION") registerReceiver(voiceReceiver, voiceFilter) }
+        ContextCompat.registerReceiver(this, voiceReceiver, voiceFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         val canFilter = IntentFilter().apply {
             addAction(RadioCanBusMonitor.ACTION_CONNECTION)
@@ -198,12 +238,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addAction(RadioCanBusMonitor.ACTION_TX)
             addAction(RadioCanBusMonitor.ACTION_SECONDARY)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(radioCanBusMonitor, canFilter, Context.RECEIVER_EXPORTED)
-        else { @Suppress("DEPRECATION") registerReceiver(radioCanBusMonitor, canFilter) }
+        ContextCompat.registerReceiver(this, radioCanBusMonitor, canFilter, ContextCompat.RECEIVER_EXPORTED)
 
         val hiworldFilter = IntentFilter().apply { HiworldCanBusMonitor.ACTIONS.forEach { addAction(it) } }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(hiworldMonitor, hiworldFilter, Context.RECEIVER_EXPORTED)
-        else { @Suppress("DEPRECATION") registerReceiver(hiworldMonitor, hiworldFilter) }
+        ContextCompat.registerReceiver(this, hiworldMonitor, hiworldFilter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -378,7 +416,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "MCADAUTO"
             setTextSizePx(dpF(16f))
             letterSpacing = 0.14f
-            setTextColor(Color.WHITE)
+            setTextColor(theme.text)
             typeface = Typeface.DEFAULT_BOLD
         })
         brandText.addView(TextView(this).apply {
@@ -396,7 +434,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         headerClock = TextView(this).apply {
             text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             setTextSizePx(dpF(24f))
-            setTextColor(Color.WHITE)
+            setTextColor(theme.text)
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.04f
             setPadding(dp(10), dp(2), dp(10), dp(2))
@@ -451,6 +489,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> settingsPage()
             }
         }
+        val overlay = VoiceOverlayView(this, this)
+        voiceOverlay = overlay
+        content.addView(overlay)
+        if (voiceOverlayActive) overlay.show(statusText.ifBlank { "Di un comando" }, VoiceOverlayView.State.LISTENING)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Navegación inferior
@@ -583,6 +625,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     fun setStatus(text: String) {
         statusText = text
         statusView?.text = text
+        if (voiceOverlayActive) {
+            val lower = text.lowercase(Locale.getDefault())
+            val state = when {
+                lower.contains("escuchando") || lower.contains("te escucho") || lower.contains("activación") -> VoiceOverlayView.State.LISTENING
+                lower.contains("procesando") -> VoiceOverlayView.State.PROCESSING
+                lower.contains("no te he") || lower.contains("no se ha entendido") ||
+                    lower.contains("tiempo agotado") || lower.contains("no se pudo") ||
+                    lower.contains("error") || lower.contains("detenido") -> VoiceOverlayView.State.ERROR
+                else -> VoiceOverlayView.State.DONE
+            }
+            voiceOverlay?.show(text, state)
+            if (state == VoiceOverlayView.State.DONE || state == VoiceOverlayView.State.ERROR) voiceOverlayActive = false
+        }
+    }
+
+    fun cancelVoice() {
+        mainHandler.removeCallbacks(voiceTimeout)
+        voiceListening = false
+        voiceOverlayActive = false
+        runCatching { speech?.cancel() }
+        discardSpeechRecognizer()
+        val stop = Intent(this, VoskWakeService::class.java).setAction(VoskWakeService.ACTION_STOP)
+        runCatching { startService(stop) }
+        voiceOverlay?.hide()
+        statusOrToast("Escucha cancelada")
     }
 
     private fun statusOrToast(text: String) {
@@ -697,12 +764,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         // Algunos equipos (radios chinas) no traen servicio de reconocimiento Android/Google.
         // En ese caso se usa automáticamente Vosk offline (modelo incluido en la app).
+        mainHandler.removeCallbacks(voiceTimeout)
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceOverlayActive = true
+            voiceOverlay?.show("Iniciando voz offline…", VoiceOverlayView.State.LISTENING)
             startOfflineVoiceFallback()
             return
         }
-        if (voiceListening) {
-            setStatus("Ya estoy escuchando…")
+        if (voiceListening || voiceOverlayActive) {
+            cancelVoice()
             return
         }
         try {
@@ -721,11 +791,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 650L)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 700L)
             }
+            voiceOverlayActive = true
+            voiceOverlay?.show("Di un comando", VoiceOverlayView.State.LISTENING)
             recognizer.startListening(i)
+            mainHandler.postDelayed(voiceTimeout, 10_000L)
             setStatus("Escuchando…")
         } catch (e: Exception) {
             voiceListening = false
             discardSpeechRecognizer()
+            voiceOverlayActive = true
             // Fallback automático a Vosk si el servicio Android falla en este dispositivo.
             startOfflineVoiceFallback("Error de voz Android (${e.localizedMessage}); usando modo offline.")
         }
@@ -741,6 +815,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusOrToast(msg)
             return
         }
+        voiceOverlayActive = true
+        voiceOverlay?.show("Escuchando comando (offline)…", VoiceOverlayView.State.LISTENING)
+        mainHandler.postDelayed(voiceTimeout, 11_000L)
         reason?.let { statusOrToast(it) }
         val intent = Intent(this, VoskWakeService::class.java)
             .putExtra(VoskWakeService.EXTRA_WAKE, prefs.getString("wake_phrase", "Hola, coche"))
@@ -754,12 +831,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun createRecognitionListener(): RecognitionListener = object : RecognitionListener {
-        override fun onReadyForSpeech(p: Bundle?) { setStatus("Escuchando…") }
+        override fun onReadyForSpeech(p: Bundle?) { mainHandler.removeCallbacks(voiceTimeout); setStatus("Escuchando…") }
         override fun onBeginningOfSpeech() { setStatus("Te escucho") }
         override fun onRmsChanged(r: Float) {}
         override fun onBufferReceived(b: ByteArray?) {}
-        override fun onEndOfSpeech() { setStatus("Procesando…") }
+        override fun onEndOfSpeech() { mainHandler.removeCallbacks(voiceTimeout); setStatus("Procesando…") }
         override fun onError(e: Int) {
+            mainHandler.removeCallbacks(voiceTimeout)
             voiceListening = false
             when (e) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
@@ -777,6 +855,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         override fun onResults(b: Bundle?) {
+            mainHandler.removeCallbacks(voiceTimeout)
             voiceListening = false
             val s = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
             if (s != null) handleCommand(s) else setStatus("Sin resultado de voz")
@@ -1368,6 +1447,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addRow("TEMA" to { chooseTheme() }, "COLOR DE ACENTO" to { chooseCustomAccent() })
         addRow("FONDO / FOTO" to { chooseWallpaper() }, "ESCALA VELOCÍMETRO" to { openGaugeSettings() })
         addRow("OPACIDAD PANELES" to { openOpacitySettings() }, "CLIMA" to { openWeatherSettings() })
+        addRow("DOCK TESLA" to { openTeslaDockSettings() }, "MAPA EMBEBIDO" to { openEmbeddedMapSettings() })
         addRow("MODO DÍA/NOCHE" to { openDayNightSettings() }, "FUENTE VELOCIDAD" to { openSpeedSourceSettings() })
         addButton("AVISO DE LÍMITE DE VELOCIDAD") { openSpeedLimitSettings() }
         addRow(
@@ -1377,7 +1457,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 editMode = true
                 prefs.edit().putInt("page", 0).apply()
                 render()
-                setStatus("Arrastra los widgets para colocarlos donde quieras; pellizca para cambiar su tamaño")
+                setStatus("Arrastra o tira de las esquinas de cada widget; rejilla y guías activas, sin solapes")
             }
         )
         addCard("Posición libre de widgets", "En «Mover widgets» puedes arrastrar cada tarjeta libremente por el escritorio, pellizcarla para agrandarla o reducirla y elegir qué widgets mostrar. Los widgets se ajustan a la posición libre más cercana para no pisarse entre sí, y la disposición se guarda por separado en cada uno de los 3 escritorios.")
@@ -1419,13 +1499,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .onFailure { statusOrToast("No se pudo abrir Ajustes de Android") }
         }
         addRow("COMPROBAR PERMISOS" to { showPermissionsStatus() }, "EXPORTAR LOG" to { exportCrashLog() })
+        addCard("Adaptador OBD2 guardado",
+            prefs.getString("obd_adapter_addr", "")?.let { "Dirección: $it\nReconexión automática: ${if (prefs.getBoolean("obd_auto_reconnect", true)) "activa" else "desactivada"}" }
+                ?: "Sin adaptador guardado")
         addCard("Informe de incidencias", if (File(filesDir, "mcadauto_crash.log").exists())
             "Hay un registro de errores guardado. Puedes compartirlo para diagnosticar problemas de esta radio."
         else "Sin errores registrados. Si la app se cierra inesperadamente, el volcado se guardará aquí automáticamente.")
         addCard("Información de la aplicación", "MCadAuto 1.1.0 · creado por MCad\nLauncher tipo Android Auto/Tesla para radios Android. Interfaces editables, voz offline, OBD2/CAN, ZLink auto por Bluetooth.\nRepositorio: https://github.com/MCad/MCadAuto")
     }
 
-    private fun openDayNightSettings() {
+    private fun openTeslaDockSettings() {
+        val items = linkedMapOf(
+            "car" to "Coche", "climate" to "Clima", "nav" to "Navegación", "media" to "Música",
+            "phone" to "Teléfono", "zlink" to "ZLink", "voice" to "Voz", "settings" to "Ajustes"
+        )
+        val keys = items.keys.toList()
+        val saved = prefs.getString("tesla_dock_items", keys.joinToString(",")).orEmpty().split(",").filter { it in items }
+        val checked = BooleanArray(keys.size) { i -> keys[i] in saved }
+        AlertDialog.Builder(this).setTitle("Dock inferior del tema Tesla")
+            .setMultiChoiceItems(items.values.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton("Guardar") { _, _ ->
+                val chosen = keys.filterIndexed { i, _ -> checked[i] }
+                if (chosen.isEmpty()) {
+                    statusOrToast("Debe quedar al menos un botón en el dock")
+                    return@setPositiveButton
+                }
+                prefs.edit().putString("tesla_dock_items", chosen.joinToString(",")).apply()
+                if (page == 0) render()
+                setStatus("Dock Tesla actualizado: ${chosen.size} botones")
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+    private fun openEmbeddedMapSettings() {
+        val options = arrayOf("Online (OpenStreetMap)", "Offline (MBTiles importado)", "Desactivado (mapa estilizado)")
+        val current = when {
+            !prefs.getBoolean("tesla_real_map", true) -> 2
+            prefs.getBoolean("map_offline_mode", true) -> 1
+            else -> 0
+        }
+        AlertDialog.Builder(this).setTitle("Mapa embebido")
+            .setSingleChoiceItems(options, current) { d, which ->
+                prefs.edit()
+                    .putBoolean("tesla_real_map", which != 2)
+                    .putBoolean("map_offline_mode", which == 1)
+                    .apply()
+                d.dismiss()
+                if (page == 0) render()
+                setStatus("Mapa: ${options[which]}. Importa MBTiles desde Mapa si usas modo offline.")
+            }
+            .setNegativeButton("Cerrar", null).show()
+    }
+
+
         val options = listOf("auto" to "Automático (según la hora)", "night" to "Siempre oscuro", "day" to "Siempre claro")
         val current = prefs.getString("day_night_mode", "auto")
         AlertDialog.Builder(this).setTitle("Modo día / noche")
@@ -1998,7 +2124,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val labels = paired.map { "${it.name ?: "Dispositivo Bluetooth"}\n${it.address}" }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Seleccionar adaptador ELM327")
             .setItems(labels) { _, index -> connectObd2(paired[index]) }
-            .setNeutralButton("Desconectar") { _, _ ->
+            .setNeutralButton(if (prefs.getString("obd_adapter_addr", "").isNullOrBlank()) "Desconectar" else "Reconectar guardado") { _, _ ->
+                val savedAddr = prefs.getString("obd_adapter_addr", "").orEmpty()
+                if (savedAddr.isNotBlank()) {
+                    obdManualDisconnect = false
+                    obdReconnectAttempts = 0
+                    val saved = runCatching { adapter.getRemoteDevice(savedAddr) }.getOrNull()
+                    if (saved != null) { connectObd2(saved); return@setNeutralButton }
+                }
+                obdManualDisconnect = true
+                mainHandler.removeCallbacks(obdReconnect)
                 obd2Client?.disconnect()
                 obdConnected = false
                 obdReading = ObdReading()
@@ -2011,6 +2146,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     @SuppressLint("MissingPermission")
     private fun connectObd2(device: BluetoothDevice) {
+        runCatching { device.address }.getOrNull()?.let { addr ->
+            prefs.edit().putString("obd_adapter_addr", addr).apply()
+        }
         obd2Client?.disconnect()
         val label = runCatching { device.name ?: device.address }.getOrDefault("adaptador OBD2")
         setStatus("Conectando con $label…")
@@ -2028,6 +2166,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             obdConnected = false
                             obdReading = ObdReading()
                             homeCanvas?.reloadWidgets()
+                            if (!obdManualDisconnect && prefs.getBoolean("obd_auto_reconnect", true) && obdReconnectAttempts < 3) {
+                                mainHandler.postDelayed(obdReconnect, 3000L)
+                            }
                         }
                     }
                     updateObdDetail()
@@ -2270,6 +2411,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleCommand(raw: String) {
+        mainHandler.removeCallbacks(voiceTimeout)
+        voiceOverlayActive = false
+        voiceOverlay?.show("Ejecutando: $raw", VoiceOverlayView.State.DONE)
         var c = normalizeForMatch(raw)
         val wake = normalizeForMatch(prefs.getString("wake_phrase", "Hola, coche") ?: "Hola, coche")
         if (wake.isNotBlank() && c.contains(wake)) c = c.replace(wake, "").trim()
