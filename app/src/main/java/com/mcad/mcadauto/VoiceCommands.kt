@@ -1,6 +1,6 @@
 package com.mcad.mcadauto
 
-import org.json.JSONArray
+import java.text.Normalizer
 
 /** Gramática cerrada para Vosk offline y normalización compartida de comandos de voz. */
 object VoiceCommands {
@@ -17,17 +17,19 @@ object VoiceCommands {
     )
 
     /** JSON de gramática soportado por org.vosk.Recognizer(model, sampleRate, grammar). */
-    fun voskGrammar(): String = JSONArray(PHRASES).toString()
+    fun voskGrammar(): String = PHRASES.joinToString(",", "[", "]") {
+        "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    }
 
-    fun normalize(text: String): String = text.lowercase()
-        .replace(Regex("[^a-záéíóúüñ0-9 ]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    fun normalize(text: String): String {
+        val plain = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+        return plain.replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+    }
 
     /** Detecta si un texto reconocido corresponde a un comando de la gramática conocida. */
     fun isKnownCommand(text: String): Boolean {
         val n = normalize(text)
         if (n.isBlank()) return false
-        return PHRASES.any { p -> n == p || n.startsWith("$p ") || n.contains(p) }
+        return PHRASES.any { raw -> val p = normalize(raw); n == p || n.startsWith("$p ") || n.contains(p) }
     }
 }

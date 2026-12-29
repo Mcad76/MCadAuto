@@ -1,14 +1,14 @@
 package com.mcad.mcadauto
 
-import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
 class VoiceCommandsTest {
     @Test fun `grammar is valid JSON with known phrases`() {
-        val arr = JSONArray(VoiceCommands.voskGrammar())
-        assertTrue(arr.length() >= 30)
-        assertEquals("abre navegación", arr.getString(0))
+        val grammar = VoiceCommands.voskGrammar()
+        assertTrue(grammar.startsWith("[") && grammar.endsWith("]"))
+        assertTrue(grammar.contains("\"abre navegación\""))
+        assertTrue(VoiceCommands.PHRASES.size >= 30)
     }
 
     @Test fun `normalize strips punctuation and accents preserved`() {

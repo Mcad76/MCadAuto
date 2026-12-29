@@ -31,9 +31,9 @@ class WidgetLayoutEngineTest {
     }
 
     @Test fun `resizeSafe rejects overlap and restores size`() {
-        val a = WidgetLayout("a", 0.02f, 0.02f, 0.2f, 0.2f)
+        val a = WidgetLayout("a", 0.02f, 0.30f, 0.4f, 0.3f)
         val b = WidgetLayout("b", 0.30f, 0.02f, 0.2f, 0.2f)
-        assertFalse(WidgetLayoutEngine.resizeSafe(b, 0.6f, 0.2f, listOf(a), 0.12f, 0.16f))
+        assertFalse(WidgetLayoutEngine.resizeSafe(b, 0.2f, 0.5f, listOf(a), 0.12f, 0.16f))
         assertEquals(0.2f, b.w, 0.0001f)
         assertTrue(WidgetLayoutEngine.resizeSafe(b, 0.25f, 0.2f, listOf(a), 0.12f, 0.16f))
     }
